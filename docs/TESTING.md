@@ -251,3 +251,8 @@ On demand: "Run workflow" or `[emulator]` in a commit message. A full run is abo
   writes to the real calendar store, for a synced-type and a phone-only calendar.
 - Stock Android – not Samsung One UI. No real Google account: the server side of the sync is simulated.
 - Report and screenshots: pre-release `emulator-results`.
+
+## Places map keeps its view (`scripts/ui-places.mjs`)
+Pins are redrawn without moving the map. The map is re-framed only for a new search, or while results still arrive and the
+user has not touched it. Checked by real taps for two kinds of places: same zoom and position after tapping a pin, a star,
+typing and opening the sources; the chosen place is first in the list; "my location" still moves the map.

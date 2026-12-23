@@ -64,6 +64,7 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
   const [srcOpen, setSrcOpen] = useState(false);
   const [err, setErr] = useState('');
   const reqId = useRef(0);
+  const [recentre, setRecentre] = useState(0);                         // "my location" pressed
   const P = settings.value.places;
 
   // my location: quick start from the last fix, refine in the background
@@ -149,10 +150,26 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
   const suspects = marked?.shown.filter(p => p.suspect).length ?? 0;
   const favs = marks.filter(m => m.fav && m.kind === kind);
   // favourites of this kind: the ones in range come from the data; the rest from the saved mark (name + position)
-  const favList: PoI[] = favs.map(m => all?.find(p => findMark(p, [m])) ?? { id: m.id, kind: m.kind as PlaceKind, name: m.name, lat: m.lat, lon: m.lon, address: m.address, dist: center ? metres(center, m) / 1000 : undefined })
-    .map(p => ({ ...p, fav: true })).sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0));
-  const list = onlyFav ? favList : marked ? [...marked.shown, ...(showHidden ? marked.hidden.map(p => ({ ...p, hiddenByUser: true })) : [])]
-    .filter(p => (!filter || (kind === 'kosher' ? catGroup(p.cat) === filter : p.denomination === filter)) && !(hideSuspect && p.suspect)) : null;
+  // (memoised: a new array would redraw the pins and close the open one on every render)
+  const list = useMemo<PoI[] | null>(() => onlyFav
+    ? favs.map(m => all?.find(p => findMark(p, [m])) ?? { id: m.id, kind: m.kind as PlaceKind, name: m.name, lat: m.lat, lon: m.lon, address: m.address, dist: center ? metres(center, m) / 1000 : undefined })
+      .map(p => ({ ...p, fav: true })).sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0))
+    : marked ? [...marked.shown, ...(showHidden ? marked.hidden.map(p => ({ ...p, hiddenByUser: true })) : [])]
+      .filter(p => (!filter || (kind === 'kosher' ? catGroup(p.cat) === filter : p.denomination === filter)) && !(hideSuspect && p.suspect)) : null,
+  [all, marked, marks, kind, onlyFav, showHidden, filter, hideSuspect, center?.lat, center?.lon]);
+
+  // the chosen place comes first in the list, right under the map (the pins keep using the unchanged list)
+  const chosen = list?.find(p => p.id === sel);
+  const ordered = chosen ? [chosen, ...list!.filter(p => p !== chosen)] : list;
+  useEffect(() => {
+    if (!sel) return;
+    // show the map and the chosen card together, unless both are already in view
+    const map = document.querySelector('.places-map-wrap')?.getBoundingClientRect(), card = document.getElementById('poi-' + sel.replace(/[/:]/g, '-'))?.getBoundingClientRect();
+    if (!map || !card) return;
+    const head = document.querySelector('.topbar')?.getBoundingClientRect(), top = head && head.top < 4 ? head.height : 0;
+    if (map.top >= top && card.top + 60 <= window.innerHeight - 70) return;
+    window.scrollTo({ top: window.scrollY + map.top - top - 4, behavior: 'smooth' });
+  }, [sel]);
 
   // ---- search box
   const choose = (g: GeoResult) => {
@@ -172,7 +189,7 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
     setGeoBusy(false);
   };
   const [alt, setAlt] = useState<GeoResult[]>([]);
-  const backToMe = () => { setPick(null); setQ(''); setGeo(null); setAlt([]); getLocation(60000).then(r => r.ok && setMe({ lat: r.fix.lat, lon: r.fix.lon, src: 'gps' })); };
+  const backToMe = () => { setRecentre(n => n + 1); setPick(null); setQ(''); setGeo(null); setAlt([]); getLocation(60000).then(r => r.ok && setMe({ lat: r.fix.lat, lon: r.fix.lon, src: 'gps' })); };
   const setRadius = (v: string) => {
     if (v === 'all') { setWhole(true); return; }
     setWhole(false);
@@ -226,8 +243,9 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
         {favs.length > 0 && <button class="chip" aria-pressed={onlyFav} data-fav-chip onClick={() => setOnlyFav(f => !f)}>★ מועדפים ({favs.length})</button>}
         {(marked?.hidden.length ?? 0) > 0 && <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(h => !h)}>{showHidden ? 'הסתר שוב' : `הוסתרו על ידך (${marked!.hidden.length})`}</button>}</div>}
 
-      {center && <PlacesMap center={center} me={me?.src === 'gps' ? me : null} list={list ?? []} kind={kind} sel={sel} fit={center.type !== 'view'}
-        onSel={id => { setSel(id); document.getElementById('poi-' + id.replace(/[/:]/g, '-'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
+      {center && <PlacesMap center={center} me={me?.src === 'gps' ? me : null} list={list ?? []} kind={kind} sel={sel} fit={center.type !== 'view'} results={all}
+        searchKey={[kind, pick ? `${pick.lat},${pick.lon}` : 'me', useBox, radii[kind] ?? 'auto', recentre].join('|')} showAll={onlyFav}
+        onSel={setSel}
         onPin={(p, label) => { setPick({ ...p, label, type: 'pin' }); setGeo(null); setAlt([]); }}
         onArea={(p, r) => { setPick({ ...p, label: 'האזור שבמפה', type: 'view' }); setRadii(x => ({ ...x, [kind]: r })); setWhole(false); setGeo(null); setAlt([]); }}
         onMe={backToMe} />}
@@ -247,7 +265,7 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
       {list && <>
         <div class="section-title">{list.length === 1 ? 'תוצאה אחת' : list.length ? `${list.length} תוצאות` : 'לא נמצאו תוצאות'}{anyLoading ? ' · ממשיך לחפש…' : ''}</div>
         {list.length === 0 && <Card><Empty>לא נמצאו {KIND_LABEL[kind]} {useBox ? 'באזור הזה' : `עד ${fmtKm(radius)}`}. נסה רדיוס גדול יותר, מקורות נוספים, או החיפושים החיצוניים למטה.</Empty></Card>}
-        <div class="grid">{list.map(p => <PlaceCard p={p} sel={sel === p.id} onSel={() => setSel(p.id)} />)}</div>
+        <div class="grid">{ordered!.map(p => <PlaceCard key={p.id} p={p} sel={sel === p.id} onSel={() => setSel(p.id)} />)}</div>
       </>}
 
       {center && <Card title="חיפוש במקומות נוספים">
@@ -287,7 +305,7 @@ function PlaceCard({ p, sel, onSel }: { p: PoI & { fav?: boolean; verified?: boo
   const l = navLinks(p);
   const stop = (fn: () => void) => (e: Event) => { e.stopPropagation(); fn(); };
   return (
-    <div class={`card poi ${sel ? 'sel' : ''} ${p.suspect ? 'suspect' : ''} ${p.hiddenByUser ? 'muted' : ''}`} id={'poi-' + p.id.replace(/[/:]/g, '-')} onClick={onSel} data-poi={p.name}>
+    <div class={`card poi ${sel ? 'sel' : ''} ${p.suspect ? 'suspect' : ''} ${p.hiddenByUser ? 'muted' : ''}`} id={'poi-' + p.id.replace(/[/:]/g, '-')} onClick={e => { if (!(e.target as Element).closest('a, button')) onSel(); }} data-poi={p.name}>
       <div class="row between"><span class="row" style={{ gap: 6 }}><button class="iconbtn star" aria-pressed={!!p.fav} aria-label={p.fav ? `הסרה מהמועדפים: ${p.name}` : `הוספה למועדפים: ${p.name}`} onClick={stop(() => setMark(p, { fav: !p.fav }))}>{p.fav ? '★' : '☆'}</button><b>{p.name}</b></span>{p.dist != null && <span class="muted small num">{p.dist < 1 ? `${Math.round(p.dist * 1000)} מ׳` : `${p.dist.toFixed(p.dist < 10 ? 1 : 0)} ק״מ`}</span>}</div>
       {p.address && <div class="muted small">{p.address}</div>}
       {p.suspect && <div class="poi-suspect">⚠️ <b>חשוד – יש לבדוק.</b> {p.why}
@@ -346,13 +364,15 @@ async function addVector(L: any, map: any, lang: MapLang, labelsOnly: boolean, a
 }
 
 /** Leaflet map (loaded on demand): long-press to search around a point, "search this area" after moving. */
-function PlacesMap({ center, me, list, kind, sel, fit, onSel, onPin, onArea, onMe }: {
+function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, fit, onSel, onPin, onArea, onMe }: {
   center: Center; me: LatLon | null; list: PoI[]; kind: PlaceKind; sel: string | null; fit: boolean;
+  /** all results before filters; searchKey changes only when the user starts another search; showAll: favourites only */
+  results: PoI[] | null; searchKey: string; showAll: boolean;
   onSel: (id: string) => void; onPin: (p: LatLon, label: string) => void; onArea: (p: LatLon, rKm: number) => void; onMe: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const st = useRef<{ L?: any; map?: any; layer?: any; markers: Map<string, any>; programmatic?: boolean }>({ markers: new Map() });
-  const props = useRef({ center, me, list, kind, onSel, fit, onPin, onArea }); props.current = { center, me, list, kind, onSel, fit, onPin, onArea };
+  const st = useRef<{ L?: any; map?: any; layer?: any; markers: Map<string, any>; programmatic?: boolean; touched?: boolean; key?: string }>({ markers: new Map() });
+  const props = useRef({ center, me, list, kind, sel, searchKey, onSel, fit, onPin, onArea }); props.current = { center, me, list, kind, sel, searchKey, onSel, fit, onPin, onArea };
   const [moved, setMoved] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const base = useRef<any[]>([]);
@@ -385,10 +405,12 @@ function PlacesMap({ center, me, list, kind, sel, fit, onSel, onPin, onArea, onM
       await import('leaflet/dist/leaflet.css');
       if (dead || !el.current || st.current.map) return;
       const map = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lon], 13);
+      (el.current as any).leafletMap = map;           // (read by the UI tests)
       st.current = { L, map, layer: L.layerGroup().addTo(map), markers: new Map() };
       setBase(settings.value.places.mapStyle, settings.value.places.mapLang);
       // user moved / zoomed the map (not our own fitBounds) → offer "search this area"
-      map.on('movestart', () => { if (!st.current.programmatic) setMoved(true); });
+      map.on('movestart', () => { if (!st.current.programmatic) { st.current.touched = true; setMoved(true); } });
+      map.on('autopanstart', () => ours(400));       // the map makes room for the opened place – not a move by the user
       // long press (touch) / right click (mouse) → search around that point
       const pin = (ll: any) => props.current.onPin({ lat: ll.lat, lon: ll.lng }, 'נקודה במפה');
       map.on('contextmenu', (e: any) => pin(e.latlng));
@@ -401,35 +423,51 @@ function PlacesMap({ center, me, list, kind, sel, fit, onSel, onPin, onArea, onM
       });
       const cancel = (e: PointerEvent) => { if (!start) return; if (e.type === 'pointermove' && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return; clearTimeout(t); start = null; };
       box.addEventListener('pointermove', cancel); box.addEventListener('pointerup', cancel); box.addEventListener('pointercancel', cancel);
-      draw();
+      draw(); frame();
     })();
     return () => { dead = true; st.current.map?.remove(); st.current = { markers: new Map() }; };
   }, []);
+  /** Map movements in the next moments are the app's own. */
+  const ours = (ms: number) => { st.current.programmatic = true; clearTimeout(oursT.current); oursT.current = window.setTimeout(() => { st.current.programmatic = false; }, ms); };
+  const oursT = useRef(0);
+  /** Pins only – never moves the map. */
   const draw = () => {
     const { L, map, layer } = st.current; if (!L || !map) return;
-    const { center, me, list, kind, onSel, fit } = props.current;
+    const { center, me, list, kind, onSel, sel } = props.current;
+    const wasOpen = sel && st.current.markers.get(sel)?.isPopupOpen?.();
     layer.clearLayers(); st.current.markers.clear();
-    const pts: [number, number][] = [];
     if (me) { L.circleMarker([me.lat, me.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(layer).bindTooltip('אתה כאן'); }
     if (center.type === 'pin' || center.type === 'place') L.circleMarker([center.lat, center.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).addTo(layer).bindTooltip(center.label);
-    pts.push([center.lat, center.lon]);
     for (const p of list) {
       const icon = L.divIcon({ className: 'poi-pin', html: `<span style="background:${p.suspect ? '#e8a33d' : KIND_COLOR[kind]}"></span>`, iconSize: [22, 22], iconAnchor: [11, 22] });
       const m = L.marker([p.lat, p.lon], { icon, title: p.name }).addTo(layer);
       m.bindPopup(`${p.suspect ? '<b style="color:#b45309">⚠️ חשוד – יש לבדוק</b><br>' : ''}<b>${p.name.replace(/</g, '&lt;')}</b>${p.address ? `<br>${p.address.replace(/</g, '&lt;')}` : ''}<br><a href="${navLinks(p).waze}" target="_blank" rel="noopener">ניווט ב-Waze</a>`);
-      m.on('click', () => onSel(p.id));
+      m.on('click', () => { st.current.touched = true; onSel(p.id); });
       st.current.markers.set(p.id, m);
-      pts.push([p.lat, p.lon]);
     }
-    if (!fit) return;
-    st.current.programmatic = true;
+    if (wasOpen) { ours(400); st.current.markers.get(sel!)?.openPopup(); }
+  };
+  /** Shows all results. Only for a new search, or while its results are still arriving and the user has not touched the
+   *  map or a place yet – otherwise the zoom and position are the user's and stay as they are. */
+  const frame = (force = false) => {
+    const { L, map } = st.current; if (!L || !map) return;
+    const { center, list, fit, searchKey } = props.current;
+    if (st.current.key !== searchKey) { st.current.key = searchKey; st.current.touched = false; }
+    if (!force && (!fit || st.current.touched)) return;
+    const pts: [number, number][] = [[center.lat, center.lon], ...list.map(p => [p.lat, p.lon] as [number, number])];
+    ours(50);
     if (pts.length > 1) map.fitBounds(L.latLngBounds(pts.slice(0, 40)).pad(0.15), { maxZoom: 15, animate: false });
     else map.setView([center.lat, center.lon], 13, { animate: false });
-    setTimeout(() => { st.current.programmatic = false; }, 50);
     setMoved(false);
   };
-  useEffect(draw, [list, me?.lat, center.lat, center.lon, fit]);
-  useEffect(() => { if (sel) st.current.markers.get(sel)?.openPopup(); }, [sel]);
+  useEffect(draw, [list, me?.lat, me?.lon, center.lat, center.lon]);
+  useEffect(() => frame(), [searchKey, results, fit, center.lat, center.lon]);
+  // favourites may be far away: show them when none is in sight
+  useEffect(() => {
+    const { map } = st.current; if (!map || !showAll || !props.current.list.length) return;
+    if (!props.current.list.some(p => map.getBounds().contains([p.lat, p.lon]))) frame(true);
+  }, [showAll]);
+  useEffect(() => { if (!sel) return; st.current.touched = true; ours(400); st.current.markers.get(sel)?.openPopup(); }, [sel]);
   const searchHere = () => {
     const { map } = st.current; if (!map) return;
     const c = map.getCenter(), b = map.getBounds();

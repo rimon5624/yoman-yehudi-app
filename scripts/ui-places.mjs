@@ -179,6 +179,35 @@ await step('moving the map offers "search this area"', async () => {
   if (!/ליד: האזור שבמפה/.test(await text())) throw new Error('area not used');
   await clickText('המיקום שלי', '.places-at button'); await sleep(500);
 });
+for (const cat of ['כשר', 'בתי כנסת']) await step(`choosing a place keeps the zoom and position of the map, and lists it first (${cat})`, async () => {
+  await tab(cat); await sleep(400);
+  const view = () => page.evaluate(() => { const m = document.querySelector('.places-map').leafletMap, c = m.getCenter(); return { z: m.getZoom(), lat: c.lat, lng: c.lng, w: m.getBounds().getEast() - m.getBounds().getWest() }; });
+  const same = (a, b2, w, slack = 0.02) => { if (a.z !== b2.z || Math.abs(a.lat - b2.lat) > a.w * slack || Math.abs(a.lng - b2.lng) > a.w * slack) throw new Error(`${w}: ${JSON.stringify(a)} → ${JSON.stringify(b2)}`); };
+  const first = () => page.$eval('.card.poi', c => ({ n: c.dataset.poi, sel: c.classList.contains('sel') }));
+  const names = await page.$$eval('.card.poi', l => l.map(c => c.dataset.poi)); if (names.length < 2) throw new Error('need two places');
+  // a view chosen by the user: another zoom, around the last place of the list
+  const target = await page.evaluate(() => { const m = document.querySelector('.places-map').leafletMap; const pins = []; m.eachLayer(l => { if (l.getPopup?.() && l.options.title) pins.push(l); }); const p = pins[pins.length - 1]; m.setView([p.getLatLng().lat - 0.0008, p.getLatLng().lng], 16, { animate: false }); return p.options.title; });
+  await sleep(300); const v0 = await view();
+  const at = await page.evaluate((t) => { const r = [...document.querySelectorAll('.poi-pin')].find(e => e.title === t).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, target);
+  await page.touchscreen.tap(at.x, at.y); await sleep(1100);
+  const v1 = await view(); same(v0, v1, 'after tapping a pin', 0.35);                 // the map may shift a little to show the bubble
+  if (!(await page.$('.leaflet-popup'))) throw new Error('the bubble closed');
+  let f = await first(); if (f.n !== target || !f.sel) throw new Error(`first in the list is ${f.n}, tapped ${target}`);
+  const seen = await page.evaluate(() => { const m = document.querySelector('.places-map').getBoundingClientRect(), c = document.querySelector('.card.poi').getBoundingClientRect(); return m.bottom > 100 && c.top < innerHeight - 60; }); if (!seen) throw new Error('map and card are not in view together');
+  await page.screenshot({ path: `${OUT}/places-chosen-${cat === 'כשר' ? 'kosher' : 'shul'}.png` });
+  // everything else on the screen leaves the map alone too
+  await page.evaluate(() => document.querySelector('.card.poi .star').click()); await sleep(400); same(v1, await view(), 'after the star');
+  if (!(await page.$('.leaflet-popup'))) throw new Error('the star closed the bubble');
+  await page.evaluate(() => document.querySelector('.card.poi .star').click()); await sleep(300);
+  await page.type('.places-search input', 'abc'); await sleep(200); same(v1, await view(), 'after typing'); await page.$eval('.places-search input', e => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await clickText('מקורות', '.places-ctl button'); await sleep(400); await page.evaluate(() => document.querySelector('.backdrop').click()); await sleep(300); same(v1, await view(), 'after the sources sheet');
+  // tapping a card: same zoom, card first
+  const other = await page.$$eval('.card.poi', l => l[l.length - 1].dataset.poi);
+  await page.evaluate(() => { const l = document.querySelectorAll('.card.poi'); l[l.length - 1].querySelector('b').click(); }); await sleep(900);
+  if ((await view()).z !== v0.z) throw new Error('zoom changed after tapping a card'); f = await first(); if (f.n !== other) throw new Error('tapped card is not first');
+  // "my location" and a new search still move the map
+  await page.click('.map-me'); await sleep(700); if ((await view()).z === v0.z && Math.abs((await view()).lat - v0.lat) < 1e-4) throw new Error('my location did not move the map');
+});
 await step('sources: live OSM, Google and Foursquare are added and merged with badges', async () => {
   await clickText('מקורות', '.places-ctl button'); await sleep(400);
   await clickText('OpenStreetMap – שרת חי', 'label.toggle'); await sleep(200);
