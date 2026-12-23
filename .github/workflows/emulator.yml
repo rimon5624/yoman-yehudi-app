@@ -48,7 +48,7 @@ jobs:
         include:
           # Android 17, newer web view: the page draws behind the bars – as on phones updated from the Play store
           - { name: a17-phone, api: '37.0', part: all, only: 'phone-buttons' }
-          - { name: a17-wide, api: '37.0', part: ui, only: 'landscape,onehand' }
+          - { name: a17-wide, api: '37.0', part: ui, only: 'onehand,landscape,onehand-landscape' }
           - { name: a17-other, api: '37.0', part: ui, only: 'small-bigfont,phone-gesture-dark,fold-tablet' }
           # Android 14, older web view: the system keeps the page between the bars
           - { name: a14, api: '34', part: all, only: 'landscape,small-bigfont,onehand' }

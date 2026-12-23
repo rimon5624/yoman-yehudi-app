@@ -30,17 +30,20 @@ const pinnedBottom = (el: Element) => Math.max(0, ...[...document.querySelectorA
   const r = h.getBoundingClientRect(), pos = getComputedStyle(h).position;
   return (pos === 'sticky' || pos === 'fixed') && !h.contains(el) && r.height > 0 && r.top < 4;
 }).map(h => h.getBoundingClientRect().bottom));
+/** Top edge of a header pinned at the bottom (one-hand mode), or the bottom of the window. */
+const pinnedTop = (el: Element) => Math.min(window.innerHeight, ...[...document.querySelectorAll('.topbar')].filter(h => getComputedStyle(h).position === 'fixed' && !h.contains(el) && h.getBoundingClientRect().top > 4).map(h => h.getBoundingClientRect().top));
 const inView = (el: HTMLElement) => {
   const r = el.getBoundingClientRect(), sheet = el.closest('.sheet')?.getBoundingClientRect();
   const top = sheet ? sheet.top : pinnedBottom(el);
-  return r.top >= top - 1 && r.top + Math.min(r.height, 44) <= window.innerHeight + 1;
+  return r.top >= top - 1 && r.top + Math.min(r.height, 44) <= (sheet ? window.innerHeight : pinnedTop(el)) + 1;
 };
 const reveal = () => {
   const el = document.activeElement;
   if (!TYPING(el)) return;
   // a tall text box is aligned to its top, so the first line is always in view
   el.scrollIntoView({ block: el.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center' });
-  if (!el.closest('.sheet')) { const over = pinnedBottom(el) + 8 - el.getBoundingClientRect().top; if (over > 0) window.scrollBy(0, -over); }
+  if (!el.closest('.sheet')) { const over = pinnedBottom(el) + 8 - el.getBoundingClientRect().top; if (over > 0) window.scrollBy(0, -over);
+    const r = el.getBoundingClientRect(), under = r.top + Math.min(r.height, 44) + 8 - pinnedTop(el); if (under > 0) window.scrollBy(0, Math.min(under, r.top)); }
 };
 // The page may still move after the keyboard has settled (the browser scrolls too): look again, until the user scrolls.
 let checks: number[] = [];

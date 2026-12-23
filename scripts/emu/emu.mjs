@@ -201,6 +201,7 @@ const CONFIGS = [
   { id: 'small-bigfont', nav: 'threebutton', size: '720x1280', density: 320, font: 1.3, routes: ROUTES, sheets: true, kb: true, max: 4 },
   { id: 'landscape', nav: 'threebutton', rotate: 1, routes: FEW, sheets: false, kb: true, max: 2 },
   { id: 'fold-tablet', nav: 'gestural', size: '1812x2176', density: 340, routes: FEW, sheets: false, kb: true, max: 2 },
+  { id: 'onehand-landscape', nav: 'threebutton', rotate: 1, routes: FEW, sheets: false, kb: true, max: 2, onehand: true },
   { id: 'onehand', nav: 'threebutton', routes: FEW, sheets: false, kb: true, max: 2, onehand: true },
 ];
 
@@ -217,6 +218,7 @@ async function ui() {
     await sleep(4000); await launch(); await sleep(1500);
     if (c.onehand) { await go('/settings/display'); const ok = await js(() => { const l = [...document.querySelectorAll('label,.toggle,.field')].find(e => /יד אחת/.test(e.textContent)); const i = l?.querySelector('input,button') ?? l; i?.click(); return !!l; }); await sleep(400); log('  one-hand mode: ' + ok + ' ' + await js(() => document.documentElement.dataset.onehand)); }
     if (c.rotate && !(await js(() => innerWidth > innerHeight))) { log('  (this image does not rotate – using a wide screen instead)'); sh('wm size 2400x1080'); await sleep(3500); await launch(); }
+    if (!c.rotate && !c.size && (await js(() => innerWidth > innerHeight))) { log('  (still rotated – turning back)'); sh('cmd window user-rotation free'); sh('settings put system user_rotation 0'); await sleep(1500); sh('cmd window user-rotation lock 0'); await sleep(3000); await launch(); if (await js(() => innerWidth > innerHeight)) bad(`${c.id}: test could not return to portrait`); }
     findView(); const ins = insets();
     log(`  view ${JSON.stringify(view)} bars ${JSON.stringify({ status: ins.status, nav: ins.nav, size: ins.size })}`);
     log('  page ' + JSON.stringify(await js(() => { const c = getComputedStyle(document.documentElement); const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom)'; document.body.append(p); const s = getComputedStyle(p); const o = { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, envTop: s.top, envBottom: s.bottom, varTop: c.getPropertyValue('--safe-area-inset-top'), varBottom: c.getPropertyValue('--safe-area-inset-bottom'), ua: navigator.userAgent.match(/Chrome\/[\d.]+/)[0] }; p.remove(); return o; })));

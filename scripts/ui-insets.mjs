@@ -11,6 +11,7 @@ const CONFIGS = [
   { id: 'narrow', w: 320, h: 568, top: 24, bottom: 48, text: 100 },
   { id: 'phone', w: 411, h: 914, top: 49, bottom: 48, text: 100 },
   { id: 'landscape', w: 914, h: 411, top: 24, bottom: 0, left: 49, right: 48, text: 100 },
+  { id: 'onehand-landscape', w: 914, h: 411, top: 24, bottom: 0, left: 49, right: 48, text: 100, onehand: true },
   { id: 'tablet', w: 853, h: 1024, top: 30, bottom: 24, text: 100 },
 ].filter(c => !process.env.ONLY || process.env.ONLY.split(',').includes(c.id));
 const ROUTES = ['/', '/calendar', '/event/new', '/quick', '/task/new', '/tasks', '/special/new?kind=yahrzeit', '/special', '/zmanim', '/more', '/search', '/converter', '/learning', '/holidays', '/free', '/azkara', '/lifecycle', '/tahara', '/places', '/places/kosher', '/mourning', '/gematria', '/levana', '/challah', '/maaser', '/meatmilk', '/kaddish', '/trip', '/trash', '/planner', '/prayers', '/shabbat-share', '/import-birthdays', '/compass', '/fix-days', '/settings', '/settings/general', '/settings/jewish', '/settings/calendars', '/settings/notifications', '/settings/data', '/settings/categories', '/settings/shul', '/settings/templates', '/settings/display', '/settings/about'];
@@ -56,6 +57,7 @@ for (const c of CONFIGS) {
   };
   await audit('welcome');
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click()); await sleep(300);
+  if (c.onehand) { await page.evaluate(() => new Promise(r => { location.hash = '/settings/display'; setTimeout(() => { const l = [...document.querySelectorAll('label')].find(e => /יד אחת/.test(e.textContent)); (l?.querySelector('input,button') ?? l)?.click(); setTimeout(r, 400); }, 600); })); }
   const go = async (r) => { await page.evaluate((x) => { document.querySelectorAll('.backdrop').forEach(b => b.click()); location.hash = x; }, r); await sleep(260); if (await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי')); b?.click(); return !!b; })) await sleep(300); };
   for (const r of ROUTES) {
     await go(r); await sleep(120); await audit(r);

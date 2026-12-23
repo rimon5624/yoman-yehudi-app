@@ -85,13 +85,18 @@ async function applyWidgetActions() {
 const NAV = [['/', 'home', 'בית'], ['/calendar', 'calendar', 'לוח'], ['/tasks', 'tasks', 'משימות'], ['/zmanim', 'sun', 'זמנים'], ['/more', 'more', 'עוד']] as const;
 
 // ---- global effects ---------------------------------------------------------------------------
+/** Side navigation (landscape phone, wide screen): the header stays at the top there, also in one-hand mode – at the
+ *  bottom it would lie across the side rail. Same conditions as the rail in styles.css. */
+const sideRail = matchMedia('(min-width: 900px), (orientation: landscape) and (max-height: 520px) and (min-width: 520px)');
+sideRail.addEventListener('change', () => { document.documentElement.dataset.onehand = settings.value.oneHand && !sideRail.matches ? '1' : ''; });
+
 effect(() => {
   const s = settings.value;
   const root = document.documentElement;
   const dark = s.theme === 'dark' || (s.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.density = s.density;
-  root.dataset.onehand = s.oneHand ? '1' : '';
+  root.dataset.onehand = s.oneHand && !sideRail.matches ? '1' : '';
   root.dataset.holiday = s.holidayThemes ? holidayTheme(now.value) : '';
   root.style.setProperty('--fs', `${16 * s.textScale}px`);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#121315' : '#f6f4ef');
