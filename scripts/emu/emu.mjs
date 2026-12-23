@@ -154,7 +154,7 @@ async function auditKeyboard(where, ins, reopen, max = 99) {
     await sleep(tries ? 1200 : 1000); wrong = '';
     now = insets(); ime = now.ime;
     f = await js(() => { const e = document.activeElement, r = e.getBoundingClientRect(); const y = r.top + Math.min(r.height / 2, 20); const t = document.elementFromPoint(r.left + r.width / 2, y); return { n: __t.name(e), t: r.top, b: r.bottom, h: r.height, H: innerHeight, vv: visualViewport.height, on: t === e || e.contains(t), cover: t?.className ?? '', body: ['BODY'].includes(e.tagName) }; });
-    const top = view.t + f.t * p.dpr, line = view.t + Math.min(f.b, f.t + 44) * p.dpr, left = (ime?.t ?? now.size[1]) - (ins.status?.b ?? 0);
+    const top = view.t + f.t * p.dpr, line = view.t + Math.min(f.b, f.t + 44) * p.dpr, left = (ime?.visible ? ime.t : Math.round(f.H * p.dpr)) - (ins.status?.b ?? 0);
     if (f.body) wrong = 'lost focus when the keyboard opened';
     else if (ime?.visible && line > ime.t + 2) wrong = `hidden by the keyboard (${Math.round(line - ime.t)}px)`;
     else if (top < (ins.status?.b ?? 0) - 2) wrong = 'above the visible area';
@@ -216,7 +216,7 @@ async function ui() {
     sh(`settings put system font_scale ${c.font ?? 1}`); sh(`cmd uimode night ${c.dark ? 'yes' : 'no'}`);
     sh('settings put system accelerometer_rotation 0'); sh(`settings put system user_rotation ${c.rotate ?? 0}`); sh(c.rotate ? `cmd window user-rotation lock ${c.rotate}` : 'cmd window user-rotation lock 0');
     await sleep(4000); await launch(); await sleep(1500);
-    if (c.onehand) { await go('/settings/display'); const ok = await js(() => { const l = [...document.querySelectorAll('label,.toggle,.field')].find(e => /יד אחת/.test(e.textContent)); const i = l?.querySelector('input,button') ?? l; i?.click(); return !!l; }); await sleep(400); log('  one-hand mode: ' + ok + ' ' + await js(() => document.documentElement.dataset.onehand)); }
+    if (c.onehand) { await go('/settings/display'); const ok = await js(() => { const l = [...document.querySelectorAll('label,.toggle,.field')].find(e => /יד אחת/.test(e.textContent)); const i = l?.querySelector('input,button') ?? l; if (!(i?.checked || i?.getAttribute('aria-checked') === 'true')) i?.click(); return !!l; }); await sleep(400); log('  one-hand mode: ' + ok + ' ' + await js(() => document.documentElement.dataset.onehand)); }
     if (c.rotate && !(await js(() => innerWidth > innerHeight))) { log('  (this image does not rotate – using a wide screen instead)'); sh('wm size 2400x1080'); await sleep(3500); await launch(); }
     if (!c.rotate && !c.size && (await js(() => innerWidth > innerHeight))) { log('  (still rotated – turning back)'); sh('cmd window user-rotation free'); sh('settings put system user_rotation 0'); await sleep(1500); sh('cmd window user-rotation lock 0'); await sleep(3000); await launch(); if (await js(() => innerWidth > innerHeight)) bad(`${c.id}: test could not return to portrait`); }
     findView(); const ins = insets();
