@@ -1,0 +1,33 @@
+name: Live check – map servers
+
+# Runs the app's real place-search queries against the public OpenStreetMap servers and prints timings and counts.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'maps = skip the slow Overpass checks; discover = Sefaria ref discovery'
+        default: ''
+  push:
+    branches: [main]
+    paths: ['src/services/places.ts', 'src/services/mapStyles.ts', 'src/services/weather.ts', 'tests-live/**']
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx vitest run --config vitest.live.config.ts --reporter=verbose
+        env:
+          LIVE_ONLY: ${{ inputs.only }}
+      - name: Results as annotation
+        if: always()
+        run: |
+          test -f live-results.txt || echo "no results" > live-results.txt
+          body=$(sed -e 's/%/%25/g' live-results.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=live results::$body"

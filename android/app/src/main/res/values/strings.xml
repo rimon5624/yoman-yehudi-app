@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">יומן יהודי</string>
+    <string name="title_activity_main">יומן יהודי</string>
+    <string name="package_name">com.rimon.yomanyehudi</string>
+    <string name="custom_url_scheme">com.rimon.yomanyehudi</string>
+    <string name="widget_description">תאריך עברי ולועזי, זמני שבת והיום, ואירועים קרובים</string>
+    <string name="widget_open_app">פתח את יומן יהודי כדי לטעון נתונים</string>
+    <string name="widget_nothing">אין אירועים או משימות היום</string>
+    <string name="widget_overdue">%1$d משימות באיחור</string>
+    <string name="widget_countdown_description">ספירה לאחור לשבת ולחג</string>
+    <string name="widget_nextzman_description">הזמן ההלכתי הבא</string>
+    <string name="widget_tasks_description">משימות להיום עם סימון ישיר</string>
+    <string name="widget_month_description">לוח חודשי עם האירועים</string>
+    <string name="widget_month_empty">פתח את האפליקציה פעם אחת כדי להציג את החודש</string>
+    <string name="widget_tasks_title">משימות להיום</string>
+    <string name="shortcut_event">אירוע חדש</string>
+    <string name="shortcut_task">משימה חדשה</string>
+    <string name="shortcut_quick">הוספה מהירה</string>
+    <string name="shortcut_compass">מצפן לתפילה</string>
+    <string name="shortcut_prayers">תפילות היום</string>
+    <string name="tile_quick">יומן – הוספה</string>
+</resources>

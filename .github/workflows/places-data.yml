@@ -1,0 +1,52 @@
+name: Places dataset (OpenStreetMap)
+
+# Rebuilds public/places-data.json (all Jewish places worldwide) weekly and on demand, commits it and rebuilds the APK.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 0'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Download from Overpass (retries until a server answers)
+        run: npx vitest run --config vitest.data.config.ts --reporter=verbose 2>&1 | tee data-log.txt
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Overture Maps places (DuckDB over the public S3 release)
+        run: |
+          pip install duckdb overturemaps
+          python scripts/places-data/overture.py 2>&1 | tee ov-log.txt
+      - name: Summary as annotation
+        if: always()
+        run: |
+          { cat places-data-summary.txt places-overture-summary.txt 2>/dev/null || true; } > ann.txt
+          grep -E "release|kept|candidates|Error|Traceback" ov-log.txt | cut -c1-400 >> ann.txt || true
+          grep -E "elements in|HTTP|failed|after|counts|Error" data-log.txt | tail -40 >> ann.txt || true
+          body=$(sed -e 's/%/%25/g' ann.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=places data::$body"
+      - name: Commit and rebuild the app
+        run: |
+          test -f places-data-summary.txt -o -f places-overture-summary.txt || exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A public/places-data.json public/places-overture.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Places datasets: weekly OpenStreetMap + Overture refresh"
+          git pull --rebase
+          git push
+          gh workflow run android.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

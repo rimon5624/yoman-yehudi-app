@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="quick" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_quick">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rimon.yomanyehudi" android:targetClass="com.rimon.yomanyehudi.MainActivity" android:data="com.rimon.yomanyehudi://quick" />
+    </shortcut>
+    <shortcut android:shortcutId="event" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_event">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rimon.yomanyehudi" android:targetClass="com.rimon.yomanyehudi.MainActivity" android:data="com.rimon.yomanyehudi://event/new" />
+    </shortcut>
+    <shortcut android:shortcutId="task" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_task">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rimon.yomanyehudi" android:targetClass="com.rimon.yomanyehudi.MainActivity" android:data="com.rimon.yomanyehudi://task/new" />
+    </shortcut>
+    <shortcut android:shortcutId="compass" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_compass">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rimon.yomanyehudi" android:targetClass="com.rimon.yomanyehudi.MainActivity" android:data="com.rimon.yomanyehudi://compass" />
+    </shortcut>
+    <shortcut android:shortcutId="prayers" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_prayers">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.rimon.yomanyehudi" android:targetClass="com.rimon.yomanyehudi.MainActivity" android:data="com.rimon.yomanyehudi://prayers" />
+    </shortcut>
+</shortcuts>

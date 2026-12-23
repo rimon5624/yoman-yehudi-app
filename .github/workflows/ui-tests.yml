@@ -1,0 +1,59 @@
+name: UI tests
+
+# Runs the unit tests and every end-to-end UI script (scripts/ui-*.mjs) against the production build in headless Chrome,
+# so a broken screen is caught before an APK is handed out. Screenshots are uploaded when something fails.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'scripts/ui-*.mjs', 'tests/**', 'index.html', 'package*.json', 'vite.config.*', '.github/workflows/ui-tests.yml']
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Unit tests (Jerusalem and New York time zones)
+        run: |
+          TZ=Asia/Jerusalem npx vitest run
+          TZ=America/New_York npx vitest run
+      - run: npm run build
+      - name: UI scripts
+        env:
+          CHROME: /usr/bin/google-chrome
+          ONLY: small-large-text      # ui-insets: one size here, all five when run by hand
+        run: |
+          npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && break; sleep 1; done
+          mkdir -p ui-out
+          failed=""
+          for s in scripts/ui-*.mjs; do
+            echo "::group::$s"
+            start=$(date +%s)
+            if timeout 480 node "$s" ui-out > "ui-out/$(basename $s).log" 2>&1; then r=ok; else r=FAIL; failed="$failed $s"; fi
+            cat "ui-out/$(basename $s).log"
+            echo "$s | $r | $(( $(date +%s) - start )) s | $(tail -1 "ui-out/$(basename $s).log" | cut -c1-200)" >> ui-summary.txt
+            echo "::endgroup::"
+          done
+          body=$(sed -e 's/%/%25/g' ui-summary.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=UI summary::$body"
+          if [ -n "$failed" ]; then echo "::error title=UI tests failed::$failed"; exit 1; fi
+          echo "::notice title=UI tests::all $(ls scripts/ui-*.mjs | wc -l) UI scripts passed"
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true   # artifact storage may be full; the APK is published as a release
+        with:
+          name: ui-screenshots
+          path: ui-out
+          retention-days: 1

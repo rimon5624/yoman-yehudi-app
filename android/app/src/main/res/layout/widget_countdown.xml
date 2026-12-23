@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cd_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:padding="10dp" android:layoutDirection="rtl"
+    android:background="@drawable/widget_bg_shabbat">
+    <TextView android:id="@+id/cd_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#F2CF83" android:textSize="13sp" android:textStyle="bold" />
+    <Chronometer android:id="@+id/cd_chrono" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" />
+    <TextView android:id="@+id/cd_days" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:visibility="gone" />
+    <TextView android:id="@+id/cd_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#E8E0FF" android:textSize="12sp" />
+</LinearLayout>

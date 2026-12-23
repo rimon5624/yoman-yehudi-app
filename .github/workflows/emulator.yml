@@ -1,0 +1,97 @@
+name: Emulator test (real Android)
+
+# On demand: "Run workflow", or a push whose commit message contains [emulator].
+# Same idea as the RimonPDF emulator test. Screenshots go to a temporary pre-release (artifact storage is limited);
+# only the last run of each kind is kept there.
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'configurations (comma separated, empty = all)', required: false, default: '' }
+      part: { description: 'ui / calendar / all', required: false, default: 'all' }
+  push:
+    branches: ['**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts && npm run build && npx cap sync android
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Build debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+      - name: Hand the APK to the emulator jobs
+        uses: actions/cache/save@v4
+        with: { path: android/app/build/outputs/apk/debug/app-debug.apk, key: 'emu-apk-${{ github.run_id }}' }
+
+  emulator:
+    name: emulator ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Android 17, newer web view: the page draws behind the bars – as on phones updated from the Play store
+          - { name: a17-phone, api: '37.0', part: all, only: 'phone-buttons' }
+          - { name: a17-wide, api: '37.0', part: ui, only: 'landscape,onehand' }
+          - { name: a17-other, api: '37.0', part: ui, only: 'small-bigfont,phone-gesture-dark,fold-tablet' }
+          # Android 14, older web view: the system keeps the page between the bars
+          - { name: a14, api: '34', part: all, only: 'landscape,small-bigfont,onehand' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: android/app/build/outputs/apk/debug/app-debug.apk, key: 'emu-apk-${{ github.run_id }}', fail-on-cache-miss: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Free disk space (the Android 17 image needs it)
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/local/lib/android/sdk/ndk && df -h / | tail -1
+      - name: Enable KVM (hardware-accelerated emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on the emulator
+        timeout-minutes: 45
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ONLY: ${{ inputs.only || matrix.only }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node scripts/emu/emu.mjs android/app/build/outputs/apk/debug/app-debug.apk emu-out ${{ inputs.part || matrix.part }}
+      - name: Publish screenshots and report
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd emu-out || exit 0
+          tail -60 report.txt >> "$GITHUB_STEP_SUMMARY" || true
+          pip install -q pillow && python3 -c "
+          import glob, os
+          from PIL import Image
+          for f in glob.glob('*.png'):
+              try:
+                  im = Image.open(f).convert('RGB'); im.thumbnail((900, 1000)); im.save(f[:-4] + '.jpg', quality=82); os.remove(f)
+              except Exception as e: print(f, e)
+          "
+          tar czf ../emulator-${{ matrix.name }}.tgz . && cd ..
+          gh release view emulator-results >/dev/null 2>&1 || gh release create emulator-results --prerelease --title "תוצאות בדיקת אמולטור (זמני)" --notes "צילומי מסך ודוח מהבדיקה האחרונה. לא להתקנה." || true
+          gh release upload emulator-results emulator-${{ matrix.name }}.tgz --clobber
