@@ -2,6 +2,7 @@
 // survives a reload, included in the backup, kept by the clean-up while referenced.
 // Usage: npx vite preview --port 4173 & node scripts/ui-attachments.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 import { writeFileSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 const OUT = process.argv[2] ?? 'attach-out';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -25,7 +26,7 @@ await page.setViewport({ width: 393, height: 852, isMobile: true, hasTouch: true
 await page.emulateTimezone('Asia/Jerusalem');
 await page.goto(BASE, { waitUntil: 'load' }); await page.waitForFunction(() => document.querySelectorAll('button').length > 0, { timeout: 20000 }); await new Promise(r => setTimeout(r, 400));
 await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click());
-const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(700); };
+const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(700);  await page.evaluate(openAll); await sleep(80); };
 const clickText = (t, sel = 'button, a, label') => page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].find(e => e.textContent.trim().includes(t) && e.offsetParent !== null); if (el) el.click(); return !!el; }, t, sel);
 const idb = (store) => page.evaluate(s => new Promise(r => { const q = indexedDB.open('yoman-yehudi'); q.onsuccess = () => { const g = q.result.transaction(s).objectStore(s).getAll(); g.onsuccess = () => r(g.result); }; }), store);
 const atts = () => page.$$eval('[data-att]', l => l.map(e => e.dataset.att));

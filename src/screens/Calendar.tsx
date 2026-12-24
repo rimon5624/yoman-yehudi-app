@@ -8,6 +8,7 @@ import { agenda, type Instance } from '../data/agenda';
 import { dayKey, fromDayKey, addDays, formatHeb, hebMonthName, gem, GREG_MONTHS, HEB_WEEKDAYS, HEB_WEEKDAYS_SHORT, daysInHebMonth } from '../engine/hebrew';
 import { chooseDialog, confirmDialog, TopBar, StickyHead, Seg, Sheet, Toggle, fmtTime, fmtGreg, nav, parseRoute, route, HebDatePicker, Empty, relDay } from '../ui/ui';
 import { Icon } from '../ui/icons';
+import { SyncBadge } from '../ui/EventNotes';
 import { MonthGrid, YearView, TimeGrid, dayMenu, monthStartOf, monthEndOf, addMonthsKey, monthTitle } from './calendarViews';
 
 type View = 'month' | 'week' | 'day' | 'agenda' | 'year' | '3day';
@@ -325,7 +326,7 @@ export function InstanceRow({ i, today, showDay }: { i: Instance; today: string;
     <>
       <span class="bar" style={{ background: i.color }} />
       <div class="grow">
-        <div class="t">{i.title || '(ללא כותרת)'} {i.overdue && <span class="badge danger">באיחור</span>} {i.external && <span class="badge">מסונכרן</span>}{i.files ? <span class="clip" aria-label={`${i.files} קבצים מצורפים`}> 📎</span> : null}</div>
+        <div class="t">{i.title || '(ללא כותרת)'} {i.overdue && <span class="badge danger">באיחור</span>} {i.external && <span class="badge">מסונכרן</span>}{i.kind === 'event' && <SyncBadge id={i.refId!} />}{i.files ? <span class="clip" aria-label={`${i.files} קבצים מצורפים`}> 📎</span> : null}</div>
         <div class="s">{showDay ? `${relDay(i.day, today)} · ` : ''}<span class="num">{time}</span>{i.sub ? ` · ${i.sub}` : ''}</div>
       </div>
     </>

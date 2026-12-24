@@ -45,7 +45,7 @@ const ChallahScreen = lazyScreen<any>(() => import('./screens/Tools'), 'ChallahS
 const MaaserScreen = lazyScreen<any>(() => import('./screens/Tools'), 'MaaserScreen');
 const TrashScreen = lazyScreen<any>(() => import('./screens/Family'), 'TrashScreen');
 import { reschedule, requestNotificationPermission } from './services/notifications';
-import { syncNow } from './services/sync';
+import { syncNow, retryFailed } from './services/sync';
 import { isNative } from './services/platform';
 import { publishWidget, WidgetBridge } from './services/widget';
 import { holidayTheme } from './ui/holidayTheme';
@@ -140,7 +140,7 @@ export function App() {
       const st = settings.value;
       if ((st.google.connected && st.google.autoSync && !isNative()) || (st.device.enabled && isNative())) syncNow().catch(() => { });
     };
-    onResume();
+    retryFailed().catch(() => { }).then(onResume);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onResume(); });
     window.addEventListener('online', () => syncNow().catch(() => { }));
     if (isNative()) import('@capacitor/app').then(({ App: CapApp }) => {

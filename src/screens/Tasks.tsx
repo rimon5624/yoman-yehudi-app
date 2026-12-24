@@ -1,6 +1,7 @@
 import { ShareMenu } from '../ui/ShareMenu';
 import { MemberChips } from './Family';
 import { useRef, useState } from 'preact/hooks';
+import { useKept } from '../ui/kept';
 import { tasks, lists, events, saveTask, deleteTask, newTask, uid, showToast, now, saveList, deleteList, settings, saveSettings, restoreFromTrash } from '../data/store';
 import type { Task } from '../data/types';
 import { expand, describeRecurrence } from '../engine/recurrence';
@@ -35,8 +36,8 @@ export async function completeTask(t: Task) {
 type Filter = 'today' | 'upcoming' | 'all' | 'nodate' | 'done';
 
 export function TasksScreen() {
-  const [filter, setFilter] = useState<Filter>('today');
-  const [listId, setListId] = useState<string>('all');
+  const [filter, setFilter] = useKept<Filter>('tasks/filter', 'today');
+  const [listId, setListId] = useKept<string>('tasks/list', 'all');
   const [member, setMember] = useState('');
   const [prio, setPrio] = useState<number>(-1);
   const [q, setQ] = useState('');

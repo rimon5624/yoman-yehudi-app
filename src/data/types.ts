@@ -135,6 +135,8 @@ export interface SyncOp {
   eventId: string;
   payload?: any;
   attempts: number;
+  /** given up after several attempts; kept, shown on the event and tried again when the app starts or on request */
+  failed?: boolean;
   lastError?: string;
   createdAt: number;
 }
@@ -307,6 +309,11 @@ export interface Settings {
   azkaraHistory: { at: number; names: string[] }[];
   /** Weekly automatic backup (Documents/YomanYehudi when allowed, otherwise the app's private storage). */
   autoBackup: boolean;
+  /** home shows "now" and the first cards; the rest open with a button */
+  homeShort: boolean;
+  homeNowMoved?: boolean;
+  /** the "more options" part of the event form was left open */
+  eventMore: boolean;
   lastBackupAt: number;
   lastBackupWhere: string;
   /** Keep an .ics file of chosen categories up to date in Documents/YomanYehudi for sharing with the family. */

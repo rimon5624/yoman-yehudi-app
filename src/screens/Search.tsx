@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { useKept, keep } from '../ui/kept';
 import { parseRoute, route } from '../ui/ui';
 import { HDate } from '@hebcal/core';
 import { events, tasks, specials, bookmarks, categories, settings, currentPlace, now } from '../data/store';
@@ -49,14 +50,17 @@ export function parseDateQuery(q: string): string | null {
 }
 
 export function SearchScreen() {
-  const [q, setQ] = useState(() => parseRoute(route.value).query.q ?? '');
-  const [type, setType] = useState('all');
-  const [cat, setCat] = useState('all');
-  const [status, setStatus] = useState('all');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [loc, setLoc] = useState('');
-  const [cal, setCal] = useState('all');
+  const asked = parseRoute(route.value).query.q;
+  const [q, setQ] = useKept('search/q', '');
+  // a search opened from another screen ("search in the diary") starts with its own words
+  useState(() => { if (asked !== undefined && asked !== q) { keep('search/q', { v: asked }); setQ(asked); } });
+  const [type, setType] = useKept('search/type', 'all');
+  const [cat, setCat] = useKept('search/cat', 'all');
+  const [status, setStatus] = useKept('search/status', 'all');
+  const [from, setFrom] = useKept('search/from', '');
+  const [to, setTo] = useKept('search/to', '');
+  const [loc, setLoc] = useKept('search/loc', '');
+  const [cal, setCal] = useKept('search/cal', 'all');
   const today = dayKey(now.value);
 
   const hits = useMemo<Hit[]>(() => {

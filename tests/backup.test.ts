@@ -7,7 +7,7 @@ describe('backup files', () => {
     const t = JSON.stringify(withoutSecrets(data));
     for (const s of ['AIzaX', 'fsqX', 'סיסמה', 'content://x']) expect(t).not.toContain(s);
     expect(t).toContain('אירוע'); expect(t).toContain('trash');
-    expect(data.kv[0].value.places!.googleKey).toBe('AIzaX');     // the live data is not touched
+    expect((data.kv[0].value as any).places.googleKey).toBe("AIzaX");     // the live data is not touched
   });
   it('encryption: opens with the password only, and nothing readable is left in the file', async () => {
     const e = await encryptText(JSON.stringify(data), 'סיסמה ארוכה', 1000);

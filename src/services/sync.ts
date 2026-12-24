@@ -138,7 +138,7 @@ async function pushGoogleExceptions(e: CalEvent, calId: string, eventId: string)
 
 // ---- Google sync ----------------------------------------------------------------------------
 async function processGoogleQueue() {
-  for (const op of syncQueue.value.filter(q => q.target === 'google')) {
+  for (const op of syncQueue.value.filter(q => q.target === 'google' && !q.failed)) {
     const e = events.value.find(x => x.id === op.eventId);
     let again = false;
     try {
@@ -165,7 +165,7 @@ async function processGoogleQueue() {
     } catch (err: any) {
       if (err instanceof HttpError && (err.status === 401 || err.status === 0)) throw err; // stop – retry later
       await updateQueued({ ...op, attempts: op.attempts + 1, lastError: err.message });
-      if (op.attempts + 1 >= 5) { await dequeue(op.id); showToast(`סנכרון אירוע נכשל ובוטל: ${err.message}`, 'error'); }
+      await giveUp(op, 'יומן Google', err);
     }
   }
 }
@@ -284,9 +284,21 @@ export async function deviceDisconnect(removeLocalCopies: boolean) {
   await saveSettings({ device: { ...settings.value.device, enabled: false, calendars: [] } });
 }
 
+/** After five attempts the operation is marked as failed – never dropped, so the change is not lost silently. */
+async function giveUp(op: SyncOp, where: string, err: any) {
+  const cur = syncQueue.value.find(q => q.id === op.id);
+  if (!cur || cur.failed || cur.attempts < 5) return;
+  await updateQueued({ ...cur, failed: true });
+  showToast(`עדכון ${where} נכשל: ${err?.message ?? err}`, 'error');
+}
+/** Failed operations get one more chance (app start, "try again"). */
+export async function retryFailed(eventId?: string) {
+  for (const q of syncQueue.value.filter(q => q.failed && (!eventId || q.eventId === eventId))) await updateQueued({ ...q, failed: false, attempts: 4 });
+}
+
 async function processDeviceQueue() {
   const { WidgetBridge } = await import('./widget');
-  for (const op of syncQueue.value.filter(q => q.target === 'device')) {
+  for (const op of syncQueue.value.filter(q => q.target === 'device' && !q.failed)) {
     const e = events.value.find(x => x.id === op.eventId);
     let again = false;
     try {
@@ -307,7 +319,7 @@ async function processDeviceQueue() {
       if (cur) await enqueueSyncForEvent(cur, 'update');
     } catch (err: any) {
       await updateQueued({ ...op, attempts: op.attempts + 1, lastError: err.message ?? String(err) });
-      if (op.attempts + 1 >= 5) { await dequeue(op.id); showToast(`עדכון יומן המכשיר נכשל: ${err.message ?? err}`, 'error'); }
+      await giveUp(op, 'יומן המכשיר', err);
     }
   }
 }

@@ -1,6 +1,7 @@
 // UI checks for event length, series edits, the unsaved-changes question and the clean-up screen.
 // Usage: npx vite preview --port 4173 & node scripts/ui-events.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 import { mkdirSync } from 'node:fs';
 const OUT = process.argv[2] ?? 'events-out';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -18,7 +19,7 @@ await page.setViewport({ width: 393, height: 852, isMobile: true, hasTouch: true
 await page.emulateTimezone('Asia/Jerusalem');
 await page.goto(BASE, { waitUntil: 'load' }); await page.waitForFunction(() => document.querySelectorAll('button').length > 0, { timeout: 20000 }); await sleep(400);
 await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click());
-const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); };
+const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600);  await page.evaluate(openAll); await sleep(80); };
 const click = async (t, sel = 'button, a, label') => { const ok = await page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].reverse().find(e => e.textContent.trim().includes(t) && e.getClientRects().length); if (el) el.click(); return !!el; }, t, sel); if (!ok) throw new Error('not found: ' + t); await sleep(450); };
 const idb = () => page.evaluate(() => new Promise(r => { const q = indexedDB.open('yoman-yehudi'); q.onsuccess = () => { const g = q.result.transaction('events').objectStore('events').getAll(); g.onsuccess = () => r(g.result); }; }));
 const setInput = (sel, n, v) => page.evaluate((sel, n, v) => { const el = document.querySelectorAll(sel)[n]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, sel, n, v);

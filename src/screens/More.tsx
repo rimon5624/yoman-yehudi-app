@@ -1,6 +1,6 @@
 import { HDate } from '@hebcal/core';
 import { useState } from 'preact/hooks';
-import { TILES, filterTiles, frequentTiles } from '../data/tools';
+import { TILES, filterTiles, frequentTiles, groupTiles } from '../data/tools';
 import { settings, saveSettings, events, tasks, specials, categories, currentPlace, now } from '../data/store';
 import { agenda } from '../data/agenda';
 import { computeZmanim } from '../engine/zmanim';
@@ -25,8 +25,9 @@ export function MoreScreen() {
     <div class="screen">
       <TopBar title="עוד" actions={<button class="iconbtn" aria-label="הגדרות" onClick={() => nav('/settings')}><Icon name="settings" /></button>} />
       <div class="row places-search"><input class="input grow" type="search" placeholder="חיפוש כלי…" aria-label="חיפוש כלי" value={q} data-more-search onInput={e => setQ((e.target as HTMLInputElement).value)} /></div>
-      {freq.length > 0 && <><div class="section-title">בשימוש תדיר</div><div class="more-grid" data-frequent>{freq.map(tile)}</div><div class="section-title">כל הכלים</div></>}
-      {shown.length ? <div class="more-grid">{shown.map(tile)}</div> : <Card><Empty>לא נמצא כלי בשם "{q}". אפשר לחפש גם <a href={`#/search?q=${encodeURIComponent(q)}`}>ביומן עצמו</a>.</Empty></Card>}
+      {freq.length > 0 && <><div class="section-title">בשימוש תדיר</div><div class="more-grid" data-frequent>{freq.map(tile)}</div></>}
+      {!q.trim() ? groupTiles(visible).map(g => <section key={g.title} data-group={g.title}><h2 class="section-title">{g.title}</h2><div class="more-grid">{g.tiles.map(tile)}</div></section>)
+        : shown.length ? <div class="more-grid">{shown.map(tile)}</div> : <Card><Empty>לא נמצא כלי בשם "{q}". אפשר לחפש גם <a href={`#/search?q=${encodeURIComponent(q)}`}>ביומן עצמו</a>.</Empty></Card>}
     </div>
   );
 }

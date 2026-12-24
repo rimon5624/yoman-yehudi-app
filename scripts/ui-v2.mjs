@@ -2,6 +2,7 @@
 // share image, trash, family members, learning text reader (Sefaria mocked), contacts import (web message), settings.
 // Usage: npx vite preview --port 4173 & node scripts/ui-v2.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 const OUT = process.argv[2] ?? 'v2-out';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
 const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox'] });
@@ -28,7 +29,7 @@ page.on('pageerror', e => fail('page error ' + e.message));
 page.on('dialog', d => d.accept());
 await page.goto(BASE, { waitUntil: 'load' }); await page.waitForFunction(() => document.querySelectorAll('button').length > 0, { timeout: 20000 }); await new Promise(r => setTimeout(r, 400));
 await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click());
-const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); };
+const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600);  await page.evaluate(openAll); await sleep(80); };
 const text = () => page.$eval('body', e => e.innerText);
 const clickText = (t, sel = 'button, a, label') => page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].find(e => e.textContent.trim().includes(t) && e.offsetParent !== null); if (el) el.click(); return !!el; }, t, sel);
 const typeIn = async (sel, v) => { await page.$eval(sel, e => { e.value = ''; }); await page.type(sel, v); };

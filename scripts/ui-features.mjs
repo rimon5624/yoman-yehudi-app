@@ -1,5 +1,6 @@
 // UI checks for the v1.2 features. Usage: npx vite preview --port 4173 & node scripts/ui-features.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 import { writeFileSync } from 'node:fs';
 const OUT = process.argv[2] ?? 'features-out';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -26,7 +27,7 @@ async function open(fakeIso, query = '') {
 }
 // (an editor left with changes asks first – these checks leave on purpose)
 const leave = () => page.evaluate(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי שמירה')); b?.click(); return !!b; });
-const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); if (await leave()) await sleep(700); };
+const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); if (await leave()) await sleep(700);  await page.evaluate(openAll); await sleep(80); };
 const quick = async (text) => { await go('/quick?text=' + encodeURIComponent(text)); await page.evaluate(() => [...document.querySelectorAll('main .card button.btn')].find(b => b.textContent.trim() === 'שמירה')?.click()); await sleep(500); };
 const text = () => page.$eval('body', e => e.innerText);
 const clickText = (t, sel = 'button, a, label') => page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].find(e => e.textContent.trim().includes(t) && e.offsetParent !== null); if (el) el.click(); return !!el; }, t, sel);

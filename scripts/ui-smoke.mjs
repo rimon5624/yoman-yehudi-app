@@ -2,6 +2,7 @@
 // (create event / task / birthday / yahrzeit, convert dates, search), fails on any console error.
 // Usage: npx vite preview --port 4173 &  node scripts/ui-smoke.mjs [outDir]
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 import { mkdirSync } from 'node:fs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -17,7 +18,7 @@ page.on('pageerror', e => errors.push(`[pageerror] ${e.message}`));
 page.on('dialog', d => d.accept());
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const go = async (hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(400); };
+const go = async (hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(400);  await page.evaluate(openAll); await sleep(80); };
 const shot = async (name) => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
 const setBasis = async (want) => {
   const cur = await page.$eval('.basis-chip', e => e.textContent.trim()).catch(() => null);

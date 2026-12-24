@@ -2,6 +2,7 @@
 // landscape: nothing tappable under the bars or cut off, nothing wider than the screen. (The real keyboard and the real
 // system bars are checked on the emulator – scripts/emu.)   Usage: vite preview --port 4173 & node scripts/ui-insets.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 import { mkdirSync } from 'node:fs';
 const OUT = process.argv[2] ?? 'insets-out'; mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -58,7 +59,7 @@ for (const c of CONFIGS) {
   await audit('welcome');
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click()); await sleep(300);
   if (c.onehand) { await page.evaluate(() => new Promise(r => { location.hash = '/settings/display'; setTimeout(() => { const l = [...document.querySelectorAll('label')].find(e => /יד אחת/.test(e.textContent)); (l?.querySelector('input,button') ?? l)?.click(); setTimeout(r, 400); }, 600); })); }
-  const go = async (r) => { await page.evaluate((x) => { document.querySelectorAll('.backdrop').forEach(b => b.click()); location.hash = x; }, r); await sleep(260); if (await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי')); b?.click(); return !!b; })) await sleep(300); };
+  const go = async (r) => { await page.evaluate((x) => { document.querySelectorAll('.backdrop').forEach(b => b.click()); location.hash = x; }, r); await sleep(260); if (await page.evaluate(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי')); b?.click(); return !!b; })) await sleep(300);  await page.evaluate(openAll); await sleep(80); };
   for (const r of ROUTES) {
     await go(r); await sleep(120); await audit(r);
     const n = await page.evaluate((re) => { const seen = new Set(); return [...document.querySelectorAll('main button')].map((b, i) => [i, (b.getAttribute('aria-label') || b.textContent).trim().replace(/\d+/g, '#'), b]).filter(([, t, b]) => b.offsetParent && !b.disabled && !new RegExp(re).test(t) && !seen.has(t) && seen.add(t)).map(x => x[0]).slice(0, 14); }, SKIP);

@@ -10,6 +10,19 @@ export const TILES: [string, string, string, string][] = [
   ['/settings', 'settings', 'הגדרות', 'מנהגים, יומנים, התראות'], ['/settings/data', 'download', 'גיבוי ושחזור', 'ייצוא וייבוא נתונים'],
 ];
 
+/** The groups shown in "More" (every tool is in exactly one). */
+export const GROUPS: { title: string; tools: string[] }[] = [
+  { title: 'לוח וזמנים', tools: ['/holidays', '/converter', '/free', '/levana', '/search'] },
+  { title: 'תפילה ולימוד', tools: ['/prayers', '/compass', '/learning', '/gematria'] },
+  { title: 'משפחה', tools: ['/special', '/lifecycle', '/azkara', '/kaddish', '/mourning', '/tahara'] },
+  { title: 'בית וכשרות', tools: ['/planner', '/meatmilk', '/challah', '/maaser'] },
+  { title: 'מקומות ונסיעות', tools: ['/places/synagogue', '/places/kosher', '/places/mikveh', '/places/kelim', '/places/chabad', '/trip'] },
+  { title: 'האפליקציה', tools: ['/settings', '/settings/data'] },
+];
+export function groupTiles(tiles = TILES): { title: string; tiles: typeof TILES }[] {
+  return GROUPS.map(g => ({ title: g.title, tiles: g.tools.map(r => tiles.find(t => t[0] === r)).filter(Boolean) as typeof TILES })).filter(g => g.tiles.length);
+}
+
 /** Tiles whose title, subtitle or keywords contain every word of the query. */
 export function filterTiles(q: string, tiles = TILES): typeof TILES {
   const words = q.trim().replace(/[״"׳']/g, '').split(/\s+/).filter(Boolean);

@@ -5,6 +5,7 @@
 //  3. calendar  – events written to the phone's real calendar store: one day stays one day, repeat rules, exceptions
 // Usage: node scripts/emu/emu.mjs <apk> <outDir> [ui|calendar|all]
 import { execFileSync } from 'node:child_process';
+import { openAll } from '../open-all.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const [APK, OUT = 'emu-out', PART = 'all'] = process.argv.slice(2);
@@ -114,7 +115,7 @@ const PAGE = () => {
 const VIEWS = { month: 'חודש', week: 'שבוע', day: 'יום', agenda: 'רשימה' };
 const go = async (h) => { await js((x) => { document.querySelectorAll('.backdrop').forEach(b => b.click()); location.hash = x; }, h); await sleep(650);
   const v = VIEWS[h.match(/view=(\w+)/)?.[1]]; if (v) { await js((v) => { [...document.querySelectorAll('.seg button, [role=tab]')].find(b => b.textContent.trim() === v)?.click(); }, v); await sleep(500); }
-  await js(PAGE); };
+  await js(openAll); await js(PAGE); };
 
 async function auditBars(where, ins) {
   const dpr = await js(() => devicePixelRatio);
@@ -261,6 +262,41 @@ const save = async () => { await clickText('שמירה', '.topbar button'); awai
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); };
 const D = (ms, tz = 'UTC') => new Date(+ms).toLocaleString('sv-SE', { timeZone: tz }).slice(0, 16);
 
+const pending = () => js(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications.map(n => ({ id: n.id, t: n.title, b: n.body })));
+/** Reminders, moving an event out of the phone calendar, the encrypted copy outside the app. */
+async function reliability(title, pickCal) {
+  log('  -- reminders, moving between calendars, backup');
+  await goClean('/settings/notifications');
+  await js(() => { const l = [...document.querySelectorAll('main label')].find(e => /הפעלת התראות/.test(e.textContent)); const i = l.querySelector('input'); if (!i.checked) i.click(); }); await sleep(3000);
+  if (!ours()) { shot('notif-permission'); sh('input keyevent 4'); await sleep(800); await launch(); }
+  await goClean('/event/new?date=' + day(40) + '&time=10:00'); await title('FAR'); await save(); await sleep(3000);
+  const a = await pending(), far = a.filter(n => /FAR/.test(n.t + n.b));
+  T(a.length > 60, 'more than 60 reminders are waiting in the system', String(a.length));
+  T(far.length >= 1, 'an event 40 days ahead already has its reminder', JSON.stringify(far));
+  await launch(); await sleep(4000); const a2 = await pending();
+  T(a2.length === a.length && new Set(a2.map(n => n.id)).size === a2.length, 'opening the app again adds no duplicates', `${a.length} → ${a2.length}`);
+  const [f] = await idOf('FAR'); await goClean('/event/' + f.id); await js(() => document.querySelector('.topbar [aria-label="מחיקה"]').click()); await sleep(500); await clickText('מחיקה', '.sheet button'); await sleep(3500);
+  T(!(await pending()).some(n => /FAR/.test(n.t + n.b)), 'deleting the event cancels its reminder');
+
+  await goClean('/event/new?date=' + day(4)); await title('MOVED'); await pickCal(); await sleep(300); await save(); await sync();
+  T(dbEvents().filter(x => x.title === 'MOVED' && x.deleted !== '1').length === 1, 'event is in the phone calendar');
+  const [m] = await idOf('MOVED'); await goClean('/event/' + m.id);
+  await js(() => { const s = [...document.querySelectorAll('main select')].find(x => [...x.options].some(o => o.value === 'local')); s.value = 'local'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await sleep(300); await save(); await sync(); await sync();
+  const left = dbEvents().filter(x => x.title === 'MOVED' && x.deleted !== '1'), kept = await idOf('MOVED');
+  T(left.length === 0 && kept.length === 1, 'moved to the app calendar: gone from the phone calendar, one copy in the app, does not come back', JSON.stringify({ left, kept }));
+
+  await goClean('/settings/data'); const type = async (v) => { await setInput('.sheet input', 0, v); await sleep(250); await js(() => [...document.querySelectorAll('.sheet .btn')].at(-1).click()); await sleep(900); };
+  await clickText('קביעת סיסמה'); await sleep(500); await type('generic-pass-1'); await type('generic-pass-1'); await sleep(4000);
+  await js(() => document.querySelector('[data-backup-target] button').click()); await sleep(4000); shot('backup-picker');
+  sh('uiautomator dump /sdcard/u.xml'); const x = sh('cat /sdcard/u.xml');
+  const btn = [...x.matchAll(/<node [^>]*>/g)].map(n => n[0]).find(n => /text="(SAVE|Save|שמירה|שמור)"/.test(n))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  T(!!btn, 'the system asks where to keep the copy'); if (!btn) { sh('input keyevent 4'); await sleep(1000); await launch(); return; }
+  sh(`input tap ${(+btn[1] + +btn[3]) >> 1} ${(+btn[2] + +btn[4]) >> 1}`); await sleep(6000); if (!ours()) await launch();
+  const files = sh('ls -l /sdcard/Download /sdcard/Documents 2>/dev/null').split('\n').filter(l => /yoman|backup/i.test(l)); shot('backup-done');
+  const name = files[0]?.trim().split(/\s+/).pop(), body = name ? sh(`cat /sdcard/Download/${name} 2>/dev/null || cat /sdcard/Documents/${name}`) : '';
+  T(body.length > 500 && !/MOVED|ONEDAY|generic-pass/.test(body), 'the copy outside the app was written and is encrypted', files.join(' | ') + ' ' + body.length);
+}
+
 async function seriesTest(title, pickCal) {
   // 3. weekly series: weekdays, one deleted, one renamed, one moved to another day
   const first = day(7), dow = new Date(first + 'T12:00Z').getUTCDay();
@@ -321,6 +357,8 @@ async function calendar() {
   await goClean('/fix-days'); await js(() => [...document.querySelectorAll('.fixdays')].find(e => /STRETCHED/.test(e.textContent)).querySelector('[aria-label="פחות יום"]').click()); await sleep(300); shot('fix-days-device');
   await clickText('שמירה (1)'); await sleep(500); await clickText('קיצור', '.sheet button'); await sleep(4000);
   r = dbEvents().filter(x => x.title === 'STRETCHED'); T((r[0]?.dtend - r[0]?.dtstart) === 864e5, 'clean-up shortens it in the phone calendar too', JSON.stringify(r));
+
+  await reliability(title, pickCal).catch(e => { bad('reliability run stopped: ' + e.message.split('\n')[0]); shot('rel-stop'); });
 
   for (serverIds of [true, false]) {
     useCal = serverIds ? 'TestSync' : 'TestCal';

@@ -6,7 +6,8 @@ import { upcomingMoments, shulTimesFor } from '../engine/shul';
 import { omerStatus, omerText, omerSefirah } from '../engine/omer';
 import { holidayPrep } from '../engine/prep';
 import { readDayAloud } from '../services/speech';
-import { orderHome, dayPart } from '../engine/homeOrder';
+import { useKept } from '../ui/kept';
+import { orderHome, dayPart, shortHome } from '../engine/homeOrder';
 import { levana } from '../engine/extras';
 import { levanaKey } from './Tools';
 import { markPrayer } from '../services/notifications';
@@ -24,9 +25,10 @@ import { SwipeRow, Card, TopBar, fmtTime, fmtGreg, fmtDuration, relDay, nav, use
 import { Icon } from '../ui/icons';
 import type { HomeWidget, HomeWidgetId } from '../data/types';
 
+const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;   // events are kept in the phone's own time
 const WIDGET_NAMES: Record<HomeWidgetId, string> = {
   levana: 'ברכת הלבנה (כשאפשר לברך)', erevShabbat: 'ערב שבת / חג (מהצהריים)', weekAhead: 'השבוע הבא (במוצאי שבת)',
-  smartbar: 'סרגל "הזמן הבא"', omer: 'ספירת העומר (בתקופת העומר)', prep: 'הכנות לחג', shul: 'זמני בית הכנסת',
+  smartbar: 'מה עכשיו (הזמן הבא, האירוע הקרוב, משימה דחופה)', omer: 'ספירת העומר (בתקופת העומר)', prep: 'הכנות לחג', shul: 'זמני בית הכנסת',
   dates: 'תאריך עברי ולועזי', parsha: 'פרשת השבוע', zmanim: 'זמני היום', shabbat: 'שבת וחג', events: 'אירועים קרובים',
   tasks: 'משימות להיום', special: 'ימי הולדת ואזכרות', learning: 'לימוד יומי', shortcuts: 'קיצורי דרך', holidays: 'חגים ומועדים קרובים',
 };
@@ -34,6 +36,7 @@ const WIDGET_NAMES: Record<HomeWidgetId, string> = {
 export function Home() {
   useTick(30000);
   const [editing, setEditing] = useState(false);
+  const [openAll, setOpenAll] = useKept('home/all', false);
   const s = settings.value;
   const place = currentPlace.value;
   const t = now.value;
@@ -50,9 +53,10 @@ export function Home() {
   const chatzot = computeZmanim(place, t, s.zmanim).find(z => z.key === 'chatzot')?.time ?? null;
   const visible = s.home.filter(w => w.visible);
   const widgets = s.homeByTime ? orderHome(visible, dayPart(t, chatzot, sunset, motzei)) : visible;
+  const { shown, folded } = s.homeShort && !openAll ? shortHome(widgets) : { shown: widgets, folded: [] };
   const render = (w: HomeWidget) => {
     switch (w.id) {
-      case 'smartbar': return <SmartBar key={w.id} />;
+      case 'smartbar': return <NowCard key={w.id} ag={ag} today={today} />;
       case 'erevShabbat': return <ErevShabbatCard key={w.id} />;
       case 'levana': return <LevanaCard key={w.id} />;
       case 'weekAhead': return motzei ? <WeekAheadCard key={w.id} /> : null;
@@ -82,8 +86,9 @@ export function Home() {
       </>} />
       <MeatMilkBanner />
       <div class="grid two">
-        {widgets.map(w => { const r = render(w); return r ? <div class={w.size === 'large' ? 'span2' : ''}>{r}</div> : null; })}
+        {shown.map(w => { const r = render(w); return r ? <div class={w.size === 'large' ? 'span2' : ''}>{r}</div> : null; })}
       </div>
+      {s.homeShort && (folded.length > 0 || openAll) && <div style={{ marginTop: 12 }}><button class="btn secondary block" data-home-more onClick={() => setOpenAll(!openAll)}>{openAll ? 'תצוגה מקוצרת' : 'הצגת כל המסך'}</button></div>}
       <HomeEditor open={editing} onClose={() => setEditing(false)} />
     </div>
   );
@@ -283,7 +288,7 @@ function Shortcuts() {
 }
 
 function HomeEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const home = settings.value.home;
+  const s = settings.value, home = s.home;
   const update = (h: HomeWidget[]) => saveSettings({ home: h });
   const move = (i: number, d: number) => {
     const j = i + d; if (j < 0 || j >= home.length) return;
@@ -291,6 +296,7 @@ function HomeEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
   };
   return (
     <Sheet open={open} onClose={onClose} title="התאמת מסך הבית">
+      <Toggle label="מסך בית קצר" hint="למעלה: מה עכשיו, מה שרלוונטי היום ושני הכרטיסים הראשונים. השאר נפתח בכפתור." checked={s.homeShort} onChange={v => saveSettings({ homeShort: v })} />
       <p class="faint">בחר אילו רכיבים יוצגו, באיזה סדר ובאיזה גודל.</p>
       <div class="list">
         {home.map((w, i) => (
@@ -314,26 +320,46 @@ function HomeEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function readDay() { readDayAloud(); }
 
-function SmartBar() {
+/** "Now": the next time of the day, the next event and the most urgent task, in one card. */
+function NowCard({ ag, today }: { ag: Map<string, Instance[]>; today: string }) {
   useTick(15000);
   const s = settings.value, place = currentPlace.value, t = new Date();
   const list = upcomingMoments(t, place, s.zmanim, s.shulTimes, s.shulName);
   const m = list[0];
-  if (!m) return null;
-  const ms = m.time.getTime() - t.getTime();
+  const ms = m ? m.time.getTime() - t.getTime() : 0;
   const mins = Math.round(ms / 60000);
   const cd = mins < 60 ? `${mins} דק׳` : mins < 24 * 60 ? `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : fmtDuration(ms);
-  const urgent = m.kind === 'deadline' && mins <= 30;
-  const second = list.find(x => x !== m && x.kind !== 'zman') ?? list[1];
+  const urgent = !!m && m.kind === 'deadline' && mins <= 30;
+  const second = m && (list.find(x => x !== m && x.kind !== 'zman') ?? list[1]);
+  // the next timed event of today or tomorrow, or the one going on
+  const ev = [today, dayKey(addDays(fromDayKey(today), 1))].flatMap(d => ag.get(d) ?? [])
+    .filter(i => i.kind === 'event' && !i.allDay && i.start && (i.end ?? i.start) > t).sort((a, b) => a.start!.getTime() - b.start!.getTime())[0];
+  const on = !!ev && ev.start! <= t;
+  const due = tasks.value.filter(x => !x.archived && !x.done && x.dueDate && x.dueDate <= today)
+    .sort((a, b) => b.priority - a.priority || (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0) || (a.dueTime || '99').localeCompare(b.dueTime || '99'));
+  const task = due[0];
+  if (!m && !ev && !task) return null;
   return (
-    <div class={`smartbar ${urgent ? 'urgent' : m.kind === 'shabbat' ? 'shabbat' : ''}`} role="status" aria-live="polite">
-      <Icon name={m.kind === 'shabbat' ? 'candle' : m.kind === 'shul' ? 'shul' : 'clock'} />
-      <div>
-        <div class="big">{m.label} {mins < 60 ? 'בעוד' : 'ב-'}{mins < 60 ? '' : ''}{mins >= 60 && <span class="num">{fmtTime(m.time)}</span>}</div>
-        {second && <div class="sub">אחר כך: {second.label} <span class="num">{fmtTime(second.time)}</span></div>}
-      </div>
-      <div class="cd">{mins < 60 ? cd : <span class="small">בעוד {cd}</span>}</div>
-    </div>
+    <section class={`now-card ${urgent ? 'urgent' : m?.kind === 'shabbat' ? 'shabbat' : ''}`} aria-label="מה עכשיו" data-now>
+      {m && <a class="now-row" href="#/zmanim" data-now-zman>
+        <Icon name={m.kind === 'shabbat' ? 'candle' : m.kind === 'shul' ? 'shul' : 'clock'} />
+        <div class="grow">
+          <div class="big">{m.label} {mins < 60 ? '' : <>ב-<span class="num">{fmtTime(m.time)}</span></>}</div>
+          {second && <div class="sub">אחר כך: {second.label} <span class="num">{fmtTime(second.time)}</span></div>}
+        </div>
+        <div class="cd">{mins < 60 ? <span>בעוד {cd}</span> : <span class="small">בעוד {cd}</span>}</div>
+      </a>}
+      {ev && <a class="now-row" href={`#/event/${ev.refId}?occ=${ev.occurrence}`} data-now-event>
+        <Icon name="calendar" />
+        <div class="grow"><div class="t ellipsis">{ev.title || '(ללא כותרת)'}</div>
+          <div class="sub">{on ? 'עכשיו' : relDay(ev.day, today)} · <span class="num">{fmtTime(ev.start, deviceTz)}{ev.end ? `–${fmtTime(ev.end, deviceTz)}` : ''}</span></div></div>
+      </a>}
+      {task && <a class="now-row" href={`#/task/${task.id}`} data-now-task>
+        <Icon name="tasks" />
+        <div class="grow"><div class="t ellipsis">{task.title}</div>
+          <div class="sub">{task.dueDate < today ? `באיחור · ${relDay(task.dueDate, today)}` : `להיום${task.dueTime ? ` · ${task.dueTime}` : ''}`}{due.length > 1 ? ` · ועוד ${due.length - 1} משימות` : ''}</div></div>
+      </a>}
+    </section>
   );
 }
 

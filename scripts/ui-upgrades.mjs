@@ -2,6 +2,7 @@
 //
 // Usage: npx vite preview --port 4173 & node scripts/ui-upgrades.mjs <outDir>
 import puppeteer from 'puppeteer-core';
+import { openAll } from './open-all.mjs';
 const OUT = process.argv[2] ?? 'upgrades-out';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
 const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox'] });
@@ -35,7 +36,7 @@ await page.goto(BASE, { waitUntil: 'load' }); await page.waitForFunction(() => d
 await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click());
 // (an editor left with changes asks first – these checks leave on purpose)
 const leave = () => page.evaluate(() => { const b = [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי שמירה')); b?.click(); return !!b; });
-const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); if (await leave()) await sleep(700); };
+const go = async (h) => { await page.evaluate(x => { location.hash = x; }, h); await sleep(600); if (await leave()) await sleep(700);  await page.evaluate(openAll); await sleep(80); };
 const text = () => page.$eval('body', e => e.innerText);
 const sheetText = () => page.$eval('.sheet', e => e.innerText);
 const clickText = (t, sel = 'button, a, label') => page.evaluate((t, s) => { const el = [...document.querySelectorAll(s)].find(e => e.textContent.trim().includes(t) && e.offsetParent !== null); if (el) el.click(); return !!el; }, t, sel);
@@ -192,8 +193,8 @@ await step("what's new: shown once after an update, link opens the feature, not 
   await go('/'); await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => document.querySelectorAll('button').length > 0, { timeout: 20000 }); await new Promise(r => setTimeout(r, 400)); await sleep(800);
   if (!await page.$('[data-whats-new]')) throw new Error('not shown after update');
   await page.screenshot({ path: OUT + '/up-whatsnew.png' });
-  await clickText('תיקון אירועים שכבר גלשו', '[data-whats-new] button'); await sleep(500);
-  if (!/אירועים של כמה ימים/.test(await text())) throw new Error('link');
+  await clickText('גיבוי מוצפן', '[data-whats-new] button'); await sleep(500);
+  if (!/הגנה על הגיבוי/.test(await text())) throw new Error('link');
   await go('/'); await sleep(400);
   if (await page.$('[data-whats-new]')) throw new Error('shown again');
   await go('/settings/about'); await clickText('מה חדש בגרסה'); await sleep(300);

@@ -6,6 +6,7 @@ import { ShareMenu } from '../ui/ShareMenu';
 // "search this area" after moving the map.
 import { applyMarks, findMark, metres, setMark, rememberSearch } from '../services/placeMarks';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useKept, keep, readKept } from '../ui/kept';
 import { currentPlace, settings, saveSettings } from '../data/store';
 import { TopBar, Seg, Card, Empty, Sheet, Toggle } from '../ui/ui';
 import { Icon } from '../ui/icons';
@@ -48,23 +49,24 @@ function initialMe(): LatLon & { src: 'gps' | 'last' | 'city' } | null {
 const onlineCache = new Map<string, PoI[]>();   // this session (Google's terms do not allow keeping its data)
 
 export function PlacesScreen({ kind: initial }: { kind?: string }) {
-  const [kind, setKind] = useState<PlaceKind>((KINDS.includes(initial as PlaceKind) ? initial : 'synagogue') as PlaceKind);
+  const K = `places/${initial ?? ''}/`;                                 // each entrance (synagogues, kosher…) keeps its own state
+  const [kind, setKind] = useKept<PlaceKind>(K + 'kind', (KINDS.includes(initial as PlaceKind) ? initial : 'synagogue') as PlaceKind);
   const [me, setMe] = useState(initialMe);
-  const [pick, setPick] = useState<Center | null>(null);              // null = around my location
-  const [radii, setRadii] = useState<Partial<Record<PlaceKind, number>>>({}); // missing = automatic
-  const [whole, setWhole] = useState(true);                            // whole country (when a country is picked)
-  const [q, setQ] = useState('');
+  const [pick, setPick] = useKept<Center | null>(K + 'pick', null);              // null = around my location
+  const [radii, setRadii] = useKept<Partial<Record<PlaceKind, number>>>(K + 'radii', {}); // missing = automatic
+  const [whole, setWhole] = useKept(K + 'whole', true);                            // whole country (when a country is picked)
+  const [q, setQ] = useKept(K + 'q', '');
   const [geo, setGeo] = useState<GeoResult[] | null>(null);
   const [geoBusy, setGeoBusy] = useState(false);
   const [sets, setSets] = useState<Partial<Record<'osm' | 'overture', LoadedSet | null>>>({});
   const [online, setOnline] = useState<Partial<Record<Online, PoI[]>>>({});
   const [status, setStatus] = useState<Partial<Record<Online, SrcState>>>({});
-  const [filter, setFilter] = useState('');
-  const [sel, setSel] = useState<string | null>(null);
+  const [filter, setFilter] = useKept(K + 'filter', '');
+  const [sel, setSel] = useKept<string | null>(K + 'sel', null);
   const [srcOpen, setSrcOpen] = useState(false);
   const [err, setErr] = useState('');
   const reqId = useRef(0);
-  const [recentre, setRecentre] = useState(0);                         // "my location" pressed
+  const [recentre, setRecentre] = useKept(K + 'recentre', 0);                         // "my location" pressed
   const P = settings.value.places;
 
   // my location: quick start from the last fix, refine in the background
@@ -110,7 +112,11 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
   useEffect(() => {
     if (!center) return;
     const id = ++reqId.current;
-    setOnline({}); setStatus({}); setErr(''); setSel(null);
+    setOnline({}); setStatus({}); setErr('');
+    // another search closes the chosen place; opening the screen again does not
+    const where = [kind, pick ? `${pick.lat},${pick.lon}` : 'me', useBox, radii[kind] ?? 'auto'].join('|');
+    if (readKept(K + 'where') !== where) setSel(null);
+    keep(K + 'where', where);
     const box = useBox ? center.box : undefined;
     for (const s of enabledOnline) {
       const key = `${s}|${kind}|${center.lat.toFixed(3)},${center.lon.toFixed(3)}|${box ? 'box' : radius}`;
@@ -141,10 +147,11 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
     const top = [...d.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([v]) => [v, v] as [string, string]);
     return top.length ? [['', 'הכל'], ...top] as [string, string][] : [];
   }, [all, kind]);
-  useEffect(() => setFilter(''), [kind]);
-  const [hideSuspect, setHideSuspect] = useState(false);
-  const [showHidden, setShowHidden] = useState(false);
-  const [onlyFav, setOnlyFav] = useState(false);
+  const firstKind = useRef(kind);
+  useEffect(() => { if (firstKind.current !== kind) { firstKind.current = kind; setFilter(''); } }, [kind]);
+  const [hideSuspect, setHideSuspect] = useKept(K + 'suspect', false);
+  const [showHidden, setShowHidden] = useKept(K + 'hidden', false);
+  const [onlyFav, setOnlyFav] = useKept(K + 'fav', false);
   const marks = settings.value.placeMarks ?? [];
   const marked = useMemo(() => all ? applyMarks(all, marks) : null, [all, marks]);
   const suspects = marked?.shown.filter(p => p.suspect).length ?? 0;
@@ -244,7 +251,7 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
         {(marked?.hidden.length ?? 0) > 0 && <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(h => !h)}>{showHidden ? 'הסתר שוב' : `הוסתרו על ידך (${marked!.hidden.length})`}</button>}</div>}
 
       {center && <PlacesMap center={center} me={me?.src === 'gps' ? me : null} list={list ?? []} kind={kind} sel={sel} fit={center.type !== 'view'} results={all}
-        searchKey={[kind, pick ? `${pick.lat},${pick.lon}` : 'me', useBox, radii[kind] ?? 'auto', recentre].join('|')} showAll={onlyFav}
+        searchKey={[kind, pick ? `${pick.lat},${pick.lon}` : 'me', useBox, radii[kind] ?? 'auto', recentre].join('|')} showAll={onlyFav} keptAs={K + 'map'}
         onSel={setSel}
         onPin={(p, label) => { setPick({ ...p, label, type: 'pin' }); setGeo(null); setAlt([]); }}
         onArea={(p, r) => { setPick({ ...p, label: 'האזור שבמפה', type: 'view' }); setRadii(x => ({ ...x, [kind]: r })); setWhole(false); setGeo(null); setAlt([]); }}
@@ -364,14 +371,16 @@ async function addVector(L: any, map: any, lang: MapLang, labelsOnly: boolean, a
 }
 
 /** Leaflet map (loaded on demand): long-press to search around a point, "search this area" after moving. */
-function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, fit, onSel, onPin, onArea, onMe }: {
+function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, fit, onSel, onPin, onArea, onMe, keptAs }: {
   center: Center; me: LatLon | null; list: PoI[]; kind: PlaceKind; sel: string | null; fit: boolean;
   /** all results before filters; searchKey changes only when the user starts another search; showAll: favourites only */
   results: PoI[] | null; searchKey: string; showAll: boolean;
+  /** where the zoom and position are kept while another screen is open */
+  keptAs: string;
   onSel: (id: string) => void; onPin: (p: LatLon, label: string) => void; onArea: (p: LatLon, rKm: number) => void; onMe: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const st = useRef<{ L?: any; map?: any; layer?: any; markers: Map<string, any>; programmatic?: boolean; touched?: boolean; key?: string }>({ markers: new Map() });
+  const st = useRef<{ L?: any; map?: any; layer?: any; markers: Map<string, any>; programmatic?: boolean; touched?: boolean; key?: string; reopen?: string | null }>({ markers: new Map() });
   const props = useRef({ center, me, list, kind, sel, searchKey, onSel, fit, onPin, onArea }); props.current = { center, me, list, kind, sel, searchKey, onSel, fit, onPin, onArea };
   const [moved, setMoved] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -409,6 +418,13 @@ function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, f
       st.current = { L, map, layer: L.layerGroup().addTo(map), markers: new Map() };
       setBase(settings.value.places.mapStyle, settings.value.places.mapLang);
       // user moved / zoomed the map (not our own fitBounds) → offer "search this area"
+      // back from another screen, same search: the zoom, the position and the open place are as they were
+      const was = readKept<{ key: string; lat: number; lon: number; zoom: number; touched: boolean }>(keptAs);
+      if (was && was.key === props.current.searchKey && was.touched) {
+        map.setView([was.lat, was.lon], was.zoom, { animate: false });
+        st.current.key = was.key; st.current.touched = true; st.current.reopen = props.current.sel;
+      }
+      map.on('moveend', () => { const c = map.getCenter(); if (st.current.key) keep(keptAs, { key: st.current.key, lat: c.lat, lon: c.lng, zoom: map.getZoom(), touched: !!st.current.touched }); });
       map.on('movestart', () => { if (!st.current.programmatic) { st.current.touched = true; setMoved(true); } });
       map.on('autopanstart', () => ours(400));       // the map makes room for the opened place – not a move by the user
       // long press (touch) / right click (mouse) → search around that point
@@ -434,7 +450,7 @@ function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, f
   const draw = () => {
     const { L, map, layer } = st.current; if (!L || !map) return;
     const { center, me, list, kind, onSel, sel } = props.current;
-    const wasOpen = sel && st.current.markers.get(sel)?.isPopupOpen?.();
+    const wasOpen = sel && (st.current.markers.get(sel)?.isPopupOpen?.() || st.current.reopen === sel);
     layer.clearLayers(); st.current.markers.clear();
     if (me) { L.circleMarker([me.lat, me.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(layer).bindTooltip('אתה כאן'); }
     if (center.type === 'pin' || center.type === 'place') L.circleMarker([center.lat, center.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).addTo(layer).bindTooltip(center.label);
@@ -445,7 +461,7 @@ function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, f
       m.on('click', () => { st.current.touched = true; onSel(p.id); });
       st.current.markers.set(p.id, m);
     }
-    if (wasOpen) { ours(400); st.current.markers.get(sel!)?.openPopup(); }
+    if (wasOpen && st.current.markers.has(sel!)) { ours(400); st.current.reopen = null; st.current.markers.get(sel!)?.openPopup(); }
   };
   /** Shows all results. Only for a new search, or while its results are still arriving and the user has not touched the
    *  map or a place yet – otherwise the zoom and position are the user's and stay as they are. */
@@ -467,7 +483,7 @@ function PlacesMap({ center, me, list, results, searchKey, showAll, kind, sel, f
     const { map } = st.current; if (!map || !showAll || !props.current.list.length) return;
     if (!props.current.list.some(p => map.getBounds().contains([p.lat, p.lon]))) frame(true);
   }, [showAll]);
-  useEffect(() => { if (!sel) return; st.current.touched = true; ours(400); st.current.markers.get(sel)?.openPopup(); }, [sel]);
+  useEffect(() => { if (!sel || !st.current.map) return; st.current.touched = true; const c = st.current.map.getCenter(); if (st.current.key) keep(keptAs, { key: st.current.key, lat: c.lat, lon: c.lng, zoom: st.current.map.getZoom(), touched: true }); ours(400); st.current.markers.get(sel)?.openPopup(); }, [sel]);
   const searchHere = () => {
     const { map } = st.current; if (!map) return;
     const c = map.getCenter(), b = map.getBounds();

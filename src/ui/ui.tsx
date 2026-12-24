@@ -27,6 +27,22 @@ export function useUnsavedGuard(dirty: () => boolean) {
 export function clearUnsavedGuard() { leaveGuard = null; }
 window.addEventListener('beforeunload', (e) => { if (leaveGuard?.()) e.preventDefault(); });
 
+// Going back returns to where the screen was scrolled. Lists can arrive a moment later, so it is tried for one second,
+// and stops at the first touch.
+const scrolls = new Map<string, number>();
+function restoreScroll(target: string) {
+  const y = scrolls.get(target) ?? 0; if (y < 40) return;
+  const until = Date.now() + 1000; let stop = false;
+  const cancel = () => { stop = true; };
+  window.addEventListener('touchstart', cancel, { once: true, passive: true }); window.addEventListener('wheel', cancel, { once: true, passive: true });
+  const step = () => {
+    if (stop || route.value !== target) return;
+    if (document.documentElement.scrollHeight - window.innerHeight >= y - 2) { window.scrollTo(0, y); if (Math.abs(window.scrollY - y) < 3) return; }
+    if (Date.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 const historyIndex = (): number | undefined => (window as any).navigation?.currentEntry?.index;
 let lastIndex = historyIndex();
 window.addEventListener('hashchange', async () => {
@@ -45,8 +61,11 @@ window.addEventListener('hashchange', async () => {
     if (forward) location.hash = target; else history.back();
     return;
   }
+  const goingBack = idx !== undefined && lastIndex !== undefined && idx < lastIndex;
+  scrolls.set(route.value, window.scrollY);
   lastIndex = idx;
   route.value = target; window.scrollTo(0, 0);
+  if (goingBack) restoreScroll(target);
 });
 export function nav(path: string, replace = false) {
   if (replace) location.replace('#' + path); else location.hash = path;

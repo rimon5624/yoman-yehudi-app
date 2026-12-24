@@ -43,9 +43,9 @@ describe('home order by time of day', () => {
   const ws: HomeWidget[] = (['dates', 'events', 'tasks', 'zmanim', 'learning', 'weekAhead', 'erevShabbat', 'smartbar'] as const).map(id => ({ id, visible: true, size: 'large' }));
   const ids = (l: HomeWidget[]) => l.map(w => w.id).join(',');
   it('morning puts zmanim and tasks before events; afternoon puts events first', () => {
-    expect(ids(orderHome(ws, 'morning')).startsWith('erevShabbat,smartbar,dates,zmanim,tasks,events')).toBe(true);
-    expect(ids(orderHome(ws, 'afternoon')).startsWith('erevShabbat,smartbar,dates,events,tasks')).toBe(true);
-    expect(ids(orderHome(ws, 'motzeiShabbat')).startsWith('weekAhead')).toBe(true);
+    expect(ids(orderHome(ws, 'morning')).startsWith('smartbar,erevShabbat,dates,zmanim,tasks,events')).toBe(true);
+    expect(ids(orderHome(ws, 'afternoon')).startsWith('smartbar,erevShabbat,dates,events,tasks')).toBe(true);
+    expect(ids(orderHome(ws, 'motzeiShabbat')).startsWith('smartbar,weekAhead')).toBe(true);
   });
   it('keeps the user order for everything else', () => {
     expect(ids(orderHome(ws, 'morning')).endsWith('learning,weekAhead')).toBe(true);

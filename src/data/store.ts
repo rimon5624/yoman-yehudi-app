@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'tpl-doctor', name: 'תור לרופא', title: 'תור לרופא', durationMins: 30, allDay: false, alerts: [1440, 60], categoryId: 'health', startTime: '09:00', travelMins: 20 },
     { id: 'tpl-simcha', name: 'שמחה (חתונה/בר מצווה)', title: 'חתונה של ', durationMins: 240, allDay: false, alerts: [10080, 1440], categoryId: 'simcha', startTime: '19:30', travelMins: 45 },
   ],
-  shulName: '', shulTimes: [], shabbatMode: 'off', shabbatModeManualOn: false, oneHand: false, weather: true, stickyHeader: true, monthCells: 'titles', calendarCompact: true, monthScroll: 'vertical', periodStrip: false, homeByTime: true, startTab: '/', readerScale: 1.15, azkaraNames: [], azkaraHistory: [], showTahara: true, toolUse: {}, seenWhatsNew: '', privacy: { lock: false, areas: ['tahara', 'maaser', 'mourning', 'kaddish'], pinHash: '', minutes: 5 }, levana: { startDays: 3, endRule: 'moldos', remind: true }, levanaDone: {}, challah: { shiur: 'naeh', remind: false, weekday: 5, time: '09:00' }, maaser: { rate: 0.1, entries: [] }, autoBackup: true, lastBackupAt: 0, lastBackupWhere: '', familyExport: { enabled: false, categoryIds: [], name: 'משפחה', lastWritten: 0, where: '' }, weekTemplates: [], savedPlaces: [], zmanimChecks: {}, shabbatChecklist: [
+  shulName: '', shulTimes: [], shabbatMode: 'off', shabbatModeManualOn: false, oneHand: false, weather: true, stickyHeader: true, monthCells: 'titles', calendarCompact: true, monthScroll: 'vertical', periodStrip: false, homeByTime: true, startTab: '/', readerScale: 1.15, azkaraNames: [], azkaraHistory: [], showTahara: true, toolUse: {}, seenWhatsNew: '', privacy: { lock: false, areas: ['tahara', 'maaser', 'mourning', 'kaddish'], pinHash: '', minutes: 5 }, levana: { startDays: 3, endRule: 'moldos', remind: true }, levanaDone: {}, challah: { shiur: 'naeh', remind: false, weekday: 5, time: '09:00' }, maaser: { rate: 0.1, entries: [] }, autoBackup: true, homeShort: true, eventMore: false, lastBackupAt: 0, lastBackupWhere: '', familyExport: { enabled: false, categoryIds: [], name: 'משפחה', lastWritten: 0, where: '' }, weekTemplates: [], savedPlaces: [], zmanimChecks: {}, shabbatChecklist: [
     { id: 'c1', text: 'להדליק פלטה ולמלא מיחם' }, { id: 'c2', text: 'לכוון שעון שבת' }, { id: 'c3', text: 'להכין נרות שבת' },
     { id: 'c4', text: 'לכבות את הנורה במקרר' }, { id: 'c5', text: 'להכין יין וחלות לקידוש' },
   ], checklistDone: {}, prayerDone: {}, freeSlots: { from: '08:00', to: '22:00', minMins: 60, days: 7, skipShabbat: true }, holidayThemes: true, zmanimLarge: false,
@@ -82,6 +82,8 @@ export async function loadAll() {
     const merged = deepMerge(DEFAULT_SETTINGS, s ?? {});
     // keep any new home widgets added in later versions
     DEFAULT_SETTINGS.home.forEach((w, i) => { if (!merged.home.some(h => h.id === w.id)) merged.home.splice(Math.min(i, merged.home.length), 0, w); });
+    // once: "now" opens the home screen (it can be moved again)
+    if (!merged.homeNowMoved) { const h = merged.home, i = h.findIndex(w => w.id === 'smartbar'); if (i > 0) h.unshift({ ...h.splice(i, 1)[0], visible: true }); merged.homeNowMoved = true; }
     settings.value = merged;
     const [ev, sp, ts, ls, cs, ll, bm, sq] = await Promise.all([
       DB.getAll<CalEvent>('events'), DB.getAll<SpecialDate>('special'), DB.getAll<Task>('tasks'), DB.getAll<TaskList>('lists'),
@@ -222,7 +224,8 @@ export async function enqueueSyncForEvent(e: CalEvent, op: SyncOp['op']) {
   // (a pending removal of the old copy stays: the event may have moved out and back in)
   if (existing && !(existing.op === 'delete' && op !== 'delete')) {
     if (existing.op === 'create' && op === 'delete' && !(target === 'google' ? e.ext?.google : e.ext?.device)) { await dequeue(existing.id); return; }
-    if (existing.op === 'create' && op === 'update') return;
+    // (saved again after the app gave up: a new chance)
+    if (existing.op === 'create' && op === 'update') { if (existing.attempts) await updateQueued({ ...existing, attempts: 0, failed: false }); return; }
     await dequeue(existing.id);
   }
   const item: SyncOp = { id: uid(), target, op, eventId: e.id, payload: op === 'delete' ? e.ext : undefined, attempts: 0, createdAt: Date.now() };
