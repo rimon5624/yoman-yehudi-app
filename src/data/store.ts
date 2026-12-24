@@ -135,6 +135,15 @@ function remove<T extends { id: string }>(sig: { value: T[] }, id: string) {
 }
 
 export async function saveEvent(e: CalEvent, opts: { skipSync?: boolean } = {}) {
+  const prev = events.value.find(x => x.id === e.id);
+  if (prev && !opts.skipSync) {
+    // moved out of a synced calendar: remove it there (otherwise the next sync would bring it back)
+    for (const t of ['google', 'device'] as const) {
+      if (!prev.calendarId.startsWith(t + ':') || e.calendarId.startsWith(t + ':')) continue;
+      await enqueueSyncForEvent(prev, 'delete');
+      if (e.ext) { const { [t]: _gone, ...rest } = e.ext; e = { ...e, ext: Object.keys(rest).length ? rest : undefined }; }
+    }
+  }
   e.updatedAt = Date.now();
   upsert(events, e);
   await DB.put('events', e);
@@ -210,7 +219,8 @@ export async function enqueueSyncForEvent(e: CalEvent, op: SyncOp['op']) {
   if (op === 'update' && !(target === 'google' ? e.ext?.google : e.ext?.device)) op = 'create';
   // collapse with an existing pending op for the same event
   const existing = syncQueue.value.find(q => q.eventId === e.id && q.target === target);
-  if (existing) {
+  // (a pending removal of the old copy stays: the event may have moved out and back in)
+  if (existing && !(existing.op === 'delete' && op !== 'delete')) {
     if (existing.op === 'create' && op === 'delete' && !(target === 'google' ? e.ext?.google : e.ext?.device)) { await dequeue(existing.id); return; }
     if (existing.op === 'create' && op === 'update') return;
     await dequeue(existing.id);

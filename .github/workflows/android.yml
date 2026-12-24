@@ -85,6 +85,7 @@ jobs:
           done
           ls -la out
           cp out/*-debug.apk out/yoman-yehudi.apk      # fixed name: the in-app update check downloads this one
+          for f in out/*-release.apk; do [ -f "$f" ] && cp "$f" out/yoman-yehudi-release.apk; done; true      # signed with the private key (when set in Secrets)
           sha256sum out/*.apk > out/SHA256SUMS.txt
           f=android/app/build/reports/lint-results-debug.txt
           if [ -f "$f" ]; then cp "$f" out/lint-summary.txt; else find android/app/build/reports -name "lint-results*.txt" -exec cp {} out/lint-summary.txt \; ; fi

@@ -3,12 +3,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { settings, saveSettings, saveSettingsUndoable, currentPlace, categories, saveCategory, deleteCategory, uid, events, syncQueue, showToast, placeById, trash } from '../data/store';
 import { METHOD_LABELS, DEFAULT_ZMANIM_SETTINGS } from '../engine/zmanim';
 import { WhatsNew } from '../ui/WhatsNew';
-import { TopBar, Card, Field, Toggle, Seg, Select, Sheet, nav, confirmDialog, COLORS, fmtNumeric, Empty } from '../ui/ui';
+import { TopBar, Card, Field, Toggle, Seg, Select, Sheet, nav, confirmDialog, promptDialog, COLORS, fmtNumeric, Empty } from '../ui/ui';
 import { PlacePicker } from '../ui/PlacePicker';
 import { Icon } from '../ui/icons';
 import { googleSignIn, googleDisconnect, googleAvailableHere, deviceConnect, deviceDisconnect, syncNow, googleTokenValid } from '../services/sync';
 import { exportBackup, importBackup, mergeBackup, exportCalendarICS, importCalendarICS, saveTextFile } from '../services/files';
-import { backupNow, KEEP_BACKUPS, familyIcsText } from '../services/autoFiles';
+import { backupNow, chooseBackupTarget, type BackupTarget, KEEP_BACKUPS, familyIcsText } from '../services/autoFiles';
 import { requestNotificationPermission, notificationPermission, reschedule, testNotification, exactAlarmStatus, openExactAlarmSettings, resetNotifications, scheduledList } from '../services/notifications';
 import { isNative } from '../services/platform';
 import { getLocation, locationPermission, locStatus, LOC_MESSAGES } from '../services/location';
@@ -333,7 +333,7 @@ function Data() {
       <Card title="סל מחזור"><a class="item" href="#/trash"><div class="grow"><div class="t">פריטים שנמחקו ({trash.value.length})</div><div class="s">אירועים, משימות וימים מיוחדים – שחזור עד 30 יום</div></div></a></Card>
       <Card title="גיבוי ושחזור">
         <p class="faint" style={{ marginTop: 0 }}>"יצירת גיבוי" פותח את חלון השיתוף – אפשר לשמור ישירות ל-Google Drive. במכשיר אחר: "מיזוג מגיבוי" מוסיף ומעדכן לפי הגרסה החדשה יותר בלי למחוק את מה שכבר יש, ופריטים שנמחקו כאן לא חוזרים. "שחזור" מחליף הכול.</p>
-        <p class="faint" style={{ marginTop: 0 }}>הגיבוי כולל את כל האירועים, המשימות, הימים המיוחדים, הלימוד וההגדרות. הוא אינו כולל סיסמאות או אסימוני גישה. שמור אותו במקום בטוח – הוא מכיל מידע אישי.</p>
+        <p class="faint" style={{ marginTop: 0 }}>הגיבוי כולל את כל האירועים, המשימות, הימים המיוחדים, הלימוד וההגדרות. הוא אינו כולל סיסמאות, מפתחות או אסימוני גישה. שמור אותו במקום בטוח – הוא מכיל מידע אישי.</p>
         <div class="faint">גיבוי אחרון: {last ? new Date(last).toLocaleString('he-IL') : 'טרם בוצע'}</div>
         <div class="row wrap" style={{ marginTop: 8 }}>
           <button class="btn small" onClick={async () => { await exportBackup(); setLast(Date.now()); }}><Icon name="download" size={18} /> יצירת גיבוי</button>
@@ -573,14 +573,58 @@ function AutoFilesCard() {
   const s = settings.value, f = s.familyExport;
   const [busy, setBusy] = useState(false);
   const native = isNative();
+  const [pass, setPass] = useState<string | null | undefined>(undefined);
+  const [target, setTarget] = useState<BackupTarget | null>(null);
+  const load = async () => { setPass((await DB.getKV<string>('backupPass')) ?? null); setTarget((await DB.getKV<BackupTarget>('backupTarget')) ?? null); };
+  useEffect(() => { load(); }, []);
+  const runBackup = async () => {
+    setBusy(true);
+    const r = await backupNow().catch(() => null);
+    setBusy(false); await load();
+    if (!r?.where) showToast('הגיבוי נכשל', 'error');
+    else if (r.outside === 'error') showToast('הגיבוי נשמר בטלפון, אבל העותק החיצוני נכשל', 'error');
+    else showToast(`הגיבוי נשמר ב-${r.where}${r.outside === 'ok' ? ' ובעותק החיצוני' : ''}`, 'ok');
+  };
+  const setPassword = async () => {
+    const a = await promptDialog('סיסמה לגיבוי', { detail: 'לפחות 8 תווים. רשום אותה במקום בטוח: בלי הסיסמה אי אפשר לשחזר בטלפון אחר. גיבויים קודמים שלא הוצפנו יימחקו מתיקיית הגיבויים.', label: 'סיסמה חדשה', password: true, ok: 'המשך' });
+    if (a == null) return;
+    if (a.length < 8) { showToast('הסיסמה קצרה מדי – לפחות 8 תווים', 'error'); return; }
+    const b = await promptDialog('אימות הסיסמה', { label: 'הקלד שוב', password: true, ok: 'שמירה' });
+    if (b == null) return;
+    if (a !== b) { showToast('הסיסמאות לא זהות. לא נשמר שינוי.', 'error'); return; }
+    await DB.setKV('backupPass', a); await load();
+    if (native) await runBackup(); else showToast('הגיבויים הבאים יהיו מוצפנים', 'ok');
+  };
+  const pickTarget = async () => { const t = await chooseBackupTarget().catch(e => { showToast(`הבחירה נכשלה: ${e?.message ?? e}`, 'error'); return null; }); if (t) { setTarget(t); await runBackup(); } };
   return (
     <>
+      <Card title="הגנה על הגיבוי">
+        {pass === undefined ? null : pass ? <>
+          <div>🔒 <b>הגיבויים מוצפנים.</b></div>
+          <p class="faint">הסיסמה נדרשת כשמשחזרים בטלפון אחר. היא שמורה רק בטלפון הזה, ובלעדיה אי אפשר לפתוח את הגיבוי – גם לא אנחנו.</p>
+          <div class="row wrap"><button class="btn secondary small" onClick={async () => { await confirmDialog('סיסמת הגיבוי', { detail: pass, ok: 'סגירה', cancel: 'חזרה' }); }}>הצגת הסיסמה</button>
+            <button class="btn ghost small" onClick={setPassword}>שינוי סיסמה</button></div>
+        </> : <>
+          <div class="banner">⚠️ הגיבוי לא מוצפן: מי שיפתח את הקובץ יוכל לקרוא את האירועים, טהרה, אבלות ומעשרות.</div>
+          <button class="btn small" onClick={setPassword}>קביעת סיסמה והצפנה</button>
+        </>}
+        <p class="faint">מפתחות Google ו-Foursquare לא נכללים בגיבוי. אחרי שחזור בטלפון חדש יש להזין אותם שוב.</p>
+      </Card>
       <Card title="גיבוי אוטומטי">
         <Toggle label="גיבוי שבועי אוטומטי" hint={`נשמרים ${KEEP_BACKUPS} הגיבויים האחרונים בתיקייה Documents/YomanYehudi (או בזיכרון האפליקציה אם המערכת לא מאפשרת)`} checked={s.autoBackup} onChange={v => saveSettings({ autoBackup: v })} />
+        {native && <div class="field" data-backup-target><span class="lbl">עותק נוסף מחוץ לטלפון</span>
+          {target ? <>
+            <div>{target.error ? '⚠️' : '☁️'} <b>{target.name}</b> <span class="faint">{target.error ? `העדכון האחרון נכשל – בחר את המקום מחדש (${target.error})` : target.at ? `עודכן ${new Date(target.at).toLocaleString('he-IL')}` : 'יתעדכן בגיבוי הבא'}</span></div>
+            <div class="row wrap"><button class="btn ghost small" onClick={pickTarget}>החלפת מקום</button><button class="btn ghost small" onClick={async () => { await DB.setKV('backupTarget', null); setTarget(null); }}>הפסקה</button></div>
+          </> : <>
+            <p class="faint" style={{ marginTop: 0 }}>בחר פעם אחת מקום, למשל Google Drive, והקובץ יתעדכן שם בכל גיבוי. כך הנתונים נשארים גם אם הטלפון אבד.{!pass && ' נדרשת קודם סיסמה.'}</p>
+            <button class="btn secondary small" disabled={!pass} onClick={pickTarget}>בחירת מקום</button>
+          </>}
+        </div>}
         <div class="faint">גיבוי אחרון: {s.lastBackupAt ? `${new Date(s.lastBackupAt).toLocaleString('he-IL')} · ${s.lastBackupWhere}` : 'טרם בוצע'}</div>
         {!native && <div class="faint">בגרסת הדפדפן אין גיבוי אוטומטי לקובץ – השתמש ב"יצירת גיבוי" למעלה.</div>}
-        {native && <button class="btn secondary small" style={{ marginTop: 8 }} disabled={busy} onClick={async () => { setBusy(true); const w = await backupNow().catch(() => null); setBusy(false); showToast(w ? `הגיבוי נשמר ב-${w}` : 'הגיבוי נכשל', w ? 'ok' : 'error'); }}>גיבוי עכשיו</button>}
-        <p class="faint">אם לא בוצע גיבוי חודש תתקבל תזכורת. מומלץ מדי פעם להעביר עותק גם לענן (Drive) דרך "יצירת גיבוי".</p>
+        {native && <button class="btn secondary small" style={{ marginTop: 8 }} disabled={busy} onClick={runBackup}>{busy ? 'מגבה…' : 'גיבוי עכשיו'}</button>}
+        <p class="faint">אם לא בוצע גיבוי חודש תתקבל תזכורת.</p>
       </Card>
       <Card title="יומן משפחתי (ייצוא קבוע)">
         <p class="faint" style={{ marginTop: 0 }}>האפליקציה שומרת קובץ ‎.ics מעודכן עם האירועים מהקטגוריות שתבחר, כדי לשתף עם בני המשפחה. זה קובץ לייבוא – לא סנכרון חי: כל שינוי מעדכן את הקובץ, ובני המשפחה מייבאים אותו מחדש (או שתשלח להם שוב).</p>

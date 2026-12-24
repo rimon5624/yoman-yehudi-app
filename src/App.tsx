@@ -5,7 +5,7 @@ import { isLocked, unlockedUntil, relock } from './services/lock';
 import { useEffect, useState } from 'preact/hooks';
 import { effect } from '@preact/signals';
 import { ready, settings, saveSettings, toast, now, dataVersion, currentPlace, showToast, events, trash } from './data/store';
-import { route, parseRoute, ConfirmHost, ChoiceHost, Sheet, Seg, nav, closeTopOverlay } from './ui/ui';
+import { route, parseRoute, ConfirmHost, PromptHost, ChoiceHost, Sheet, Seg, nav, closeTopOverlay } from './ui/ui';
 import { Icon } from './ui/icons';
 import { Home } from './screens/Home';
 import { CalendarScreen } from './screens/Calendar';
@@ -226,6 +226,7 @@ export function App() {
       </nav>
       {t && <div class={`toast ${t.kind}`} role="status" aria-live="polite" onClick={e => { if (!(e.target as HTMLElement).closest("button")) toast.value = null; }}><span class="grow">{t.msg}</span>{t.action && <button onClick={() => { t.action!.fn(); toast.value = null; }}>{t.action.label}</button>}</div>}
       <ConfirmHost />
+      <PromptHost />
       <ChoiceHost />
       {!settings.value.onboarded && <Onboarding />}
       {route.value === '/' && <WhatsNewAuto />}

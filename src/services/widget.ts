@@ -11,7 +11,7 @@ import { formatHeb, dayKey, addDays, HEB_WEEKDAYS } from '../engine/hebrew';
 import { HDate } from '@hebcal/core';
 import type { DeviceEvent } from './deviceEvent';
 
-export const WidgetBridge = registerPlugin<{ refresh(): Promise<void>; consumeWidgetActions(): Promise<{ done: string[] }>; saveCalendarEvent(o: DeviceEvent): Promise<{ id: string; failedExceptions: number; pending?: boolean }>; deleteCalendarEvent(o: { id: string }): Promise<void>; setBarsColor(o: { color: string }): Promise<void>; calendarAccounts(): Promise<{ result: { id: string; accountType: string; accountName: string }[] }>; sendInvite(o: { to: string[]; subject: string; body: string; ics: string; fileName: string }): Promise<void>;
+export const WidgetBridge = registerPlugin<{ refresh(): Promise<void>; consumeWidgetActions(): Promise<{ done: string[] }>; saveCalendarEvent(o: DeviceEvent): Promise<{ id: string; failedExceptions: number; pending?: boolean }>; deleteCalendarEvent(o: { id: string }): Promise<void>; setBarsColor(o: { color: string }): Promise<void>; pickBackupFile(o: { name: string }): Promise<{ uri?: string; name?: string }>; writeBackupFile(o: { uri: string; content: string }): Promise<void>; buildInfo(): Promise<{ release: boolean }>; calendarAccounts(): Promise<{ result: { id: string; accountType: string; accountName: string }[] }>; sendInvite(o: { to: string[]; subject: string; body: string; ics: string; fileName: string }): Promise<void>;
   lockStatus(): Promise<{ available: boolean; code: number }>; openFile(o: { name: string; mime: string; data: string }): Promise<void>; authenticate(o: { title: string; subtitle?: string }): Promise<{ ok: boolean; code?: number; error?: string }> }>('WidgetBridge');
 
 function hm(d: Date | null | undefined, tz: string) {

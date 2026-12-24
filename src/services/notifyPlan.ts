@@ -26,7 +26,12 @@ function hashId(s: string): number {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return Math.abs(h | 0) % 2147483000 + 1;
 }
-export const notificationId = hashId;
+/** Ids from here up belong to snoozed reminders, which a new plan leaves alone. */
+export const SNOOZE_BASE = 1_000_000_000;
+/** Planned reminders stay below the snoozed ones. (Until 1.5.77 about half of them landed above the line, were taken for
+ *  snoozed ones and were never cancelled – a reminder of a deleted event could still arrive.) */
+export const notificationId = (key: string) => hashId(key) % (SNOOZE_BASE - 1) + 1;
+export const oldNotificationId = hashId;
 
 function inQuiet(d: Date, start: string, end: string): boolean {
   if (!start || !end || start === end) return false;
@@ -38,7 +43,11 @@ function inQuiet(d: Date, start: string, end: string): boolean {
 
 export interface PlanInput { events: CalEvent[]; tasks: Task[]; specials: SpecialDate[]; settings: Settings; place: Place; categories?: any[]; omerCounted?: (dayKey: string) => boolean }
 
-export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, max = 120): Planned[] {
+/** The plan reaches two months ahead, so reminders go on when the app is not opened for weeks. Android allows an app
+ *  about 500 alarms; the rest is left for snoozed reminders. */
+export const HORIZON_DAYS = 60;
+export const MAX_PLANNED = 400;
+export function planNotifications(inp: PlanInput, now: Date, horizonDays = HORIZON_DAYS, max = MAX_PLANNED): Planned[] {
   const s = inp.settings, n = s.notifications;
   if (!n.enabled) return [];
   const out: Planned[] = [];
@@ -102,7 +111,7 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, m
     }
   }
   if (n.zmanReminders.length) {
-    for (let k = 0; k < Math.min(horizonDays, 3); k++) {
+    for (let k = 0; k < Math.min(horizonDays, 30); k++) {
       const d = addDays(now, k);
       const list = computeZmanim(inp.place, d, s.zmanim);
       for (const zr of n.zmanReminders) {
@@ -112,7 +121,7 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, m
     }
   }
   if (n.prayer && (n.prayer.shma || n.prayer.tfila)) {
-    for (let k = 0; k < Math.min(horizonDays, 3); k++) {
+    for (let k = 0; k < Math.min(horizonDays, 30); k++) {
       const d = addDays(now, k), dk = dayKey(d);
       const list = computeZmanim(inp.place, d, s.zmanim);
       for (const [id, key, label] of [['shma', 'shma', 'קריאת שמע'], ['tfila', 'tfila', 'תפילת שחרית']] as const) {
@@ -168,13 +177,13 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, m
     }
   }
   if (s.challah?.remind) {
-    for (let k = 0; k < Math.min(horizonDays, 14); k++) {
+    for (let k = 0; k < horizonDays; k++) {
       const d = addDays(now, k);
       if (d.getDay() === s.challah.weekday) push({ key: `challah:${dayKey(d)}`, at: at(dayKey(d), s.challah.time || '09:00'), title: 'הפרשת חלה', body: 'תזכורת להפריש חלה מהבצק', channel: 'learning', route: '/challah' });
     }
   }
   if (n.learning) {
-    for (let k = 0; k < Math.min(horizonDays, 7); k++) {
+    for (let k = 0; k < Math.min(horizonDays, 30); k++) {
       const d = addDays(now, k);
       const items = s.learningPrograms.slice(0, 2).map(p => learningFor(d, p, inp.place.il)).filter(x => x.available).map(x => x.title);
       push({ key: `lr:${dayKey(d)}`, at: at(dayKey(d), n.learningTime), title: 'תזכורת ללימוד היומי', body: items.join(' · ') || 'הלימוד היומי מחכה לך', channel: 'learning', route: '/learning' });
@@ -189,14 +198,14 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, m
     }
   }
   if (n.morningSummary) {
-    for (let k = 0; k < Math.min(horizonDays, 7); k++) {
+    for (let k = 0; k < Math.min(horizonDays, 30); k++) {
       const d = addDays(now, k);
       const sum = daySummary({ events: inp.events, tasks: inp.tasks, specials: inp.specials, categories: inp.categories ?? [], settings: s, place: inp.place }, d, { short: true });
       push({ key: `morning:${dayKey(d)}`, at: at(dayKey(d), n.morningTime || '07:00'), title: `בוקר טוב · ${sum.title}`, body: sum.lines.join(' · ').slice(0, 400), channel: 'learning', route: '/', meta: n.morningSpeak ? { speak: '1' } : undefined });
     }
   }
   if (n.omer) {
-    for (let k = 0; k < Math.min(horizonDays, 14); k++) {
+    for (let k = 0; k < horizonDays; k++) {
       const d = addDays(now, k);
       const nNight = omerDayOf(addDays(d, 1));
       if (!nNight) continue;
@@ -265,7 +274,15 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = 14, m
   for (const p of out) if (inQuiet(p.at, n.quietStart, n.quietEnd) && p.channel !== 'shabbat') p.channel = 'quiet';
   // de-duplicate by key
   const seen = new Set<string>();
-  return out.filter(p => (seen.has(p.key) ? false : (seen.add(p.key), true))).slice(0, max);
+  const all = out.filter(p => (seen.has(p.key) ? false : (seen.add(p.key), true)));
+  if (!all.length || horizonDays < 30) return all.slice(0, max);
+  // the last one asks to open the app, before the plan runs out (every opening moves it further away)
+  const kept = all.slice(0, max - 1);
+  let last = all.length > kept.length ? kept[kept.length - 1].at : addDays(now, horizonDays - 2);
+  if (last.getDay() >= 5) last = addDays(last, 4 - last.getDay());
+  const when = at(dayKey(last), '18:00');
+  if (when.getTime() > now.getTime() + 5 * 864e5) kept.push({ key: 'renew', at: when, title: 'כדי שהתזכורות ימשיכו', body: 'פתח את יומן יהודי לרגע. התזכורות מתוכננות מראש ומתחדשות בכל פתיחה.', channel: 'events', route: '/' });
+  return kept.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 export { expand };

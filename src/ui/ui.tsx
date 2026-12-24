@@ -233,6 +233,28 @@ const confirmState = signal<{ msg: string; detail?: string; ok: string; cancel: 
 export function confirmDialog(msg: string, opts: { detail?: string; ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise(resolve => { confirmState.value = { msg, detail: opts.detail, ok: opts.ok ?? 'אישור', cancel: opts.cancel ?? 'ביטול', danger: opts.danger, resolve }; });
 }
+const promptState = signal<{ msg: string; detail?: string; label: string; password?: boolean; ok: string; resolve: (v: string | null) => void } | null>(null);
+/** Asks for one line of text; null when cancelled. */
+export function promptDialog(msg: string, opts: { detail?: string; label: string; password?: boolean; ok?: string }): Promise<string | null> {
+  return new Promise(resolve => { promptState.value = { msg, detail: opts.detail, label: opts.label, password: opts.password, ok: opts.ok ?? 'אישור', resolve }; });
+}
+export function PromptHost() {
+  const [v, setV] = useState(''), [show, setShow] = useState(false);
+  const c = promptState.value;
+  if (!c) return null;
+  const done = (x: string | null) => { promptState.value = null; setV(''); setShow(false); c.resolve(x); };
+  return (
+    <Sheet open onClose={() => done(null)} title={c.msg}>
+      {c.detail && <p class="muted">{c.detail}</p>}
+      <Field label={c.label}><input class="input" autoFocus type={(c.password && !show ? 'password' : 'text') as 'text'} autocomplete="off" value={v} onInput={e => setV((e.target as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Enter' && v) done(v); }} /></Field>
+      {c.password && <label class="row small"><input type="checkbox" checked={show} onChange={() => setShow(!show)} /> הצגת הסיסמה</label>}
+      <div class="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+        <button class="btn ghost" onClick={() => done(null)}>ביטול</button>
+        <button class="btn" disabled={!v} onClick={() => done(v)}>{c.ok}</button>
+      </div>
+    </Sheet>
+  );
+}
 export function ConfirmHost() {
   const c = confirmState.value;
   if (!c) return null;

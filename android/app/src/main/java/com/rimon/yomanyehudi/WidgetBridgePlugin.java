@@ -1,12 +1,16 @@
 package com.rimon.yomanyehudi;
 
+import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -17,6 +21,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -132,6 +137,55 @@ public class WidgetBridgePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("result", arr);
+        call.resolve(ret);
+    }
+
+    /** The user picks where the outside copy of the backup is kept (cloud drive, memory card…). */
+    @PluginMethod
+    public void pickBackupFile(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, call.getString("name", "yoman-backup.json"));
+        try { startActivityForResult(call, i, "backupFilePicked"); }
+        catch (Exception e) { call.reject("אין במכשיר אפליקציה לבחירת קבצים"); }
+    }
+
+    @ActivityCallback
+    private void backupFilePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject ret = new JSObject();
+        Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null ? result.getData().getData() : null;
+        if (uri != null) {
+            try {
+                // keep the permission after the app is closed; without it the weekly backup could not write there
+                getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (SecurityException e) { call.reject("המקום הזה לא מאפשר עדכון קבוע – בחר מקום אחר"); return; }
+            ret.put("uri", uri.toString());
+            try (Cursor c = getContext().getContentResolver().query(uri, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                if (c != null && c.moveToFirst()) ret.put("name", c.getString(0));
+            } catch (Exception ignored) { }
+        }
+        call.resolve(ret);
+    }
+
+    /** Replaces the content of the chosen file. */
+    @PluginMethod
+    public void writeBackupFile(PluginCall call) {
+        String uri = call.getString("uri"), content = call.getString("content");
+        if (uri == null || content == null || content.isEmpty()) { call.reject("חסרים נתונים"); return; }
+        try (OutputStream out = getContext().getContentResolver().openOutputStream(Uri.parse(uri), "wt")) {
+            if (out == null) throw new java.io.IOException("הקובץ לא נפתח");
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            call.resolve();
+        } catch (SecurityException e) { call.reject("אין יותר הרשאה למקום הזה");
+        } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+    }
+
+    /** Whether this copy was built and signed as a release. */
+    @PluginMethod
+    public void buildInfo(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("release", (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0);
         call.resolve(ret);
     }
 

@@ -3,6 +3,7 @@ import { isNative } from './platform';
 import * as DB from '../data/db';
 import { loadAll, showToast, events, saveEvent, newEvent, uid } from '../data/store';
 import { exportICS, parseICS } from './ics';
+import { encryptText, decryptText, isEncrypted, withoutSecrets, keepLocalSecrets } from './backupCrypto';
 
 /** Save/share a text file. Web: browser download. App: write to cache and open the Android share sheet. */
 export async function saveTextFile(name: string, mime: string, content: string) {
@@ -33,24 +34,47 @@ export function pickTextFile(accept: string): Promise<string | null> {
 
 const stamp = () => dayKey(new Date());
 
+/** The text of a backup file: encrypted when a backup password is set. API keys are never included. */
+export async function backupText(): Promise<{ text: string; encrypted: boolean }> {
+  const text = JSON.stringify({ app: 'yoman-yehudi', format: 1, exportedAt: new Date().toISOString(), data: withoutSecrets(await DB.dumpAll()) });
+  const pass = await DB.getKV<string>('backupPass');
+  return pass ? { text: JSON.stringify(await encryptText(text, pass)), encrypted: true } : { text, encrypted: false };
+}
+
 export async function exportBackup() {
-  const data = await DB.dumpAll();
-  // OAuth tokens are never stored, so the backup contains no secrets.
-  const payload = { app: 'yoman-yehudi', format: 1, exportedAt: new Date().toISOString(), data };
-  await saveTextFile(`yoman-backup-${stamp()}.json`, 'application/json', JSON.stringify(payload, null, 1));
+  const { text, encrypted } = await backupText();
+  await saveTextFile(`yoman-backup-${stamp()}${encrypted ? '-encrypted' : ''}.json`, 'application/json', text);
   await DB.setKV('lastBackup', Date.now());
   const { saveSettings } = await import('../data/store');
   await saveSettings({ lastBackupAt: Date.now(), lastBackupWhere: 'קובץ ששמרת' });
 }
 
-export async function importBackup(): Promise<boolean> {
+/** Reads a chosen backup file; asks for the password when it is encrypted. Null = cancelled or not a backup. */
+async function readBackup(): Promise<Record<string, any[]> | null> {
   const text = await pickTextFile('application/json,.json');
-  if (!text) return false;
+  if (!text) return null;
   let payload: any;
-  try { payload = JSON.parse(text); } catch { showToast('הקובץ אינו קובץ גיבוי תקין', 'error'); return false; }
-  if (payload?.app !== 'yoman-yehudi' || !payload.data || typeof payload.data !== 'object') { showToast('הקובץ אינו גיבוי של יומן יהודי', 'error'); return false; }
-  for (const k of Object.keys(payload.data)) if (!Array.isArray(payload.data[k])) { showToast('קובץ הגיבוי פגום', 'error'); return false; }
-  await DB.restoreAll(payload.data);
+  try { payload = JSON.parse(text); } catch { showToast('הקובץ אינו קובץ גיבוי תקין', 'error'); return null; }
+  if (isEncrypted(payload)) {
+    const { promptDialog } = await import('../ui/ui');
+    const saved = await DB.getKV<string>('backupPass');
+    let plain: string | null = saved ? await decryptText(payload, saved).catch(() => null) : null;
+    for (let wrong = false; plain == null; wrong = true) {
+      const pass = await promptDialog('הגיבוי מוצפן', { detail: wrong ? 'הסיסמה שגויה, או שהקובץ נפגם. נסה שוב.' : 'הקלד את הסיסמה שנקבעה לגיבוי.', label: 'סיסמת הגיבוי', password: true, ok: 'פתיחה' });
+      if (pass == null) return null;
+      plain = await decryptText(payload, pass).catch(() => null);
+    }
+    payload = JSON.parse(plain);
+  }
+  if (payload?.app !== 'yoman-yehudi' || !payload.data || typeof payload.data !== 'object') { showToast('הקובץ אינו גיבוי של יומן יהודי', 'error'); return null; }
+  for (const k of Object.keys(payload.data)) if (!Array.isArray(payload.data[k])) { showToast('קובץ הגיבוי פגום', 'error'); return null; }
+  return payload.data;
+}
+
+export async function importBackup(): Promise<boolean> {
+  const data = await readBackup();
+  if (!data) return false;
+  await DB.restoreAll(keepLocalSecrets(data, await DB.dumpAll()));
   await loadAll();
   showToast('הנתונים שוחזרו מהגיבוי', 'ok');
   return true;
@@ -58,15 +82,12 @@ export async function importBackup(): Promise<boolean> {
 
 /** Merge a backup from another device (or an older backup) into the current data. */
 export async function mergeBackup(): Promise<boolean> {
-  const text = await pickTextFile('application/json,.json');
-  if (!text) return false;
-  let payload: any;
-  try { payload = JSON.parse(text); } catch { showToast('הקובץ אינו קובץ גיבוי תקין', 'error'); return false; }
-  if (payload?.app !== 'yoman-yehudi' || !payload.data) { showToast('הקובץ אינו גיבוי של יומן יהודי', 'error'); return false; }
+  const incoming = await readBackup();
+  if (!incoming) return false;
   const { mergeData } = await import('./merge');
   const { trash } = await import('../data/store');
   const local = await DB.dumpAll();
-  const { data, stats } = mergeData(local, payload.data, new Set(trash.value.map(x => x.id)));
+  const { data, stats } = mergeData(local, incoming, new Set(trash.value.map(x => x.id)));
   await DB.restoreAll(data);
   await loadAll();
   showToast(`מוזג: ${stats.added} חדשים, ${stats.updated} עודכנו${stats.skippedDeleted ? `, ${stats.skippedDeleted} שנמחקו כאן לא הוחזרו` : ''}`, 'ok');

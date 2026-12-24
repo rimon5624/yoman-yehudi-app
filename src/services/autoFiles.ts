@@ -38,12 +38,39 @@ async function prune(prefix: string, keep: number) {
   }
 }
 
-export async function backupNow(): Promise<string | null> {
-  const data = await DB.dumpAll();
-  const payload = { app: 'yoman-yehudi', format: 1, exportedAt: new Date().toISOString(), data };
-  const where = await writeOut(`backup-${dayKey(new Date())}.json`, JSON.stringify(payload));
-  if (where) { await prune('backup-', KEEP_BACKUPS); await saveSettings({ lastBackupAt: Date.now(), lastBackupWhere: where }); }
-  return where;
+export interface BackupTarget { uri: string; name: string; at?: number; error?: string }
+export interface BackupResult { where: string | null; encrypted: boolean; outside?: 'ok' | 'error' }
+
+/** Writes the backup to the phone's own folder and, when chosen, over the copy outside it (cloud drive, card). */
+export async function backupNow(): Promise<BackupResult> {
+  const { backupText } = await import('./files');
+  const { text, encrypted } = await backupText();
+  const where = await writeOut(`backup-${encrypted ? 'enc-' : ''}${dayKey(new Date())}.json`, text);
+  if (!where) return { where, encrypted };
+  await prune('backup-enc-', KEEP_BACKUPS);
+  // once encrypted copies exist, the older readable ones are removed; otherwise keep the last few
+  await prune('backup-2', encrypted ? 0 : KEEP_BACKUPS);
+  let outside: BackupResult['outside'];
+  const t = await DB.getKV<BackupTarget>('backupTarget');
+  if (t && encrypted) {
+    try {
+      const { WidgetBridge } = await import('./widget');
+      await WidgetBridge.writeBackupFile({ uri: t.uri, content: text });
+      await DB.setKV('backupTarget', { ...t, at: Date.now(), error: undefined }); outside = 'ok';
+    } catch (e: any) { await DB.setKV('backupTarget', { ...t, error: String(e?.message ?? e) }); outside = 'error'; }
+  }
+  await saveSettings({ lastBackupAt: Date.now(), lastBackupWhere: where + (outside === 'ok' ? ` + ${t!.name}` : '') });
+  return { where, encrypted, outside };
+}
+
+/** The user chooses where the outside copy is kept; the same file is replaced on every backup. */
+export async function chooseBackupTarget(): Promise<BackupTarget | null> {
+  const { WidgetBridge } = await import('./widget');
+  const r = await WidgetBridge.pickBackupFile({ name: 'yoman-backup-encrypted.json' });
+  if (!r.uri) return null;
+  const t: BackupTarget = { uri: r.uri, name: r.name || 'קובץ חיצוני' };
+  await DB.setKV('backupTarget', t);
+  return t;
 }
 
 /** Weekly automatic backup – called when the app starts or comes to the foreground. */

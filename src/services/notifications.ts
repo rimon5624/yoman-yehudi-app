@@ -5,7 +5,7 @@
 //  • Web/PWA: browsers cannot schedule notifications while the page is closed. While the app is open we use timers +
 //    the Notification API (via the service worker when available).
 import { isNative } from './platform';
-import { planNotifications, notificationId, type Planned, type Channel } from './notifyPlan';
+import { planNotifications, notificationId, oldNotificationId, SNOOZE_BASE, type Planned, type Channel } from './notifyPlan';
 import { events, tasks, specials, settings, saveSettings, currentPlace, showToast, categories, learningLog } from '../data/store';
 import { dayKey, addDays } from '../engine/hebrew';
 import { nav } from '../ui/ui';
@@ -110,12 +110,16 @@ async function rescheduleNow(force: boolean) {
   const sig = plan.map(p => `${p.key}@${p.at.getTime()}@${p.channel}`).join('|') + JSON.stringify(s.notifications);
   if (!force && sig === lastPlanSig) return;
   lastPlanSig = sig;
-  if (isNative()) await scheduleNative(plan, s.notifications.sound, s.notifications.vibrate);
+  const sound = `${s.notifications.sound}|${s.notifications.vibrate}`;
+  if (isNative()) await scheduleNative(plan, s.notifications.sound, s.notifications.vibrate, force || (lastSound !== '' && sound !== lastSound));
   else scheduleWeb(plan);
+  lastSound = sound;
 }
 
+/** Sound settings of the last scheduling – a change there replaces everything. */
+let lastSound = '';
 let nativeInit = false;
-async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean) {
+async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean, force: boolean) {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   if (!nativeInit) {
     nativeInit = true;
@@ -126,7 +130,7 @@ async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean)
         const n = a.notification;
         if (a.actionId === 'snooze10' || a.actionId === 'snooze60') {
           const mins = a.actionId === 'snooze10' ? 10 : 60;
-          await LocalNotifications.schedule({ notifications: [{ ...n, id: (n.id % 1000000000) + 1000000000, schedule: { at: new Date(Date.now() + mins * 60000), allowWhileIdle: true } } as any] });
+          await LocalNotifications.schedule({ notifications: [{ ...n, id: (n.id % SNOOZE_BASE) + SNOOZE_BASE, schedule: { at: new Date(Date.now() + mins * 60000), allowWhileIdle: true } } as any] });
         } else if (a.actionId === 'prayed' && n.extra?.prayer) {
           markPrayer(n.extra.date, n.extra.prayer, true);
         } else if (n.extra?.route) { nav(n.extra.route); if (n.extra.speak) setTimeout(() => import('./speech').then(m => m.readDayAloud()), 600); }
@@ -137,13 +141,18 @@ async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean)
   if (perm.display !== 'granted') return;
   const pending = await LocalNotifications.getPending();
   // keep snoozed notifications (ids >= 1e9), replace the rest
-  const toCancel = pending.notifications.filter(p => p.id < 1000000000);
+  // only what changed is replaced: with a two-month plan most reminders stay as they are on every opening
+  const want = new Map(plan.map(p => [notificationId(p.key) , p]));
+  const same = (x: any) => { const p = want.get(x.id); return !!p && !force && p.title === x.title && p.body === x.body && x.extra?.ch === p.channel && Math.abs(new Date(x.schedule?.at ?? 0).getTime() - p.at.getTime()) < 1000; };
+  const keep = new Set(pending.notifications.filter(same).map(x => x.id));
+  const toCancel = pending.notifications.filter(p => !keep.has(p.id) && (p.id < SNOOZE_BASE || p.id === oldNotificationId(String((p as any).extra?.key ?? ''))));
   if (toCancel.length) await LocalNotifications.cancel({ notifications: toCancel.map(p => ({ id: p.id })) });
-  if (!plan.length) return;
+  const fresh = plan.filter(p => !keep.has(notificationId(p.key)));
+  if (!fresh.length) return;
   await LocalNotifications.schedule({
-    notifications: plan.map(p => ({
+    notifications: fresh.map(p => ({
       id: notificationId(p.key), title: p.title, body: p.body, channelId: p.channel, actionTypeId: p.action === 'prayer' ? 'prayer' : 'snoozable',
-      schedule: { at: p.at, allowWhileIdle: true }, extra: { route: p.route, key: p.key, ...(p.meta ?? {}) }, smallIcon: 'ic_stat_notify',
+      schedule: { at: p.at, allowWhileIdle: true }, extra: { route: p.route, key: p.key, ch: p.channel, ...(p.meta ?? {}) }, smallIcon: 'ic_stat_notify',
     })),
   });
 }

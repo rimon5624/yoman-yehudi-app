@@ -189,6 +189,7 @@ async function pullGoogle() {
       if (it.recurringEventId && seriesOwned.has(it.recurringEventId)) continue; // instance of a series we own locally
       seen.add(it.id);
       const local = events.value.find(e => e.ext?.google?.eventId === it.id) ?? events.value.find(e => it.extendedProperties?.private?.yomanId === e.id);
+      if (syncQueue.value.some(q => q.target === 'google' && q.op === 'delete' && q.payload?.google?.eventId === it.id)) continue;
       if (it.status === 'cancelled') { if (local) await deleteEvent(local.id, { skipSync: true }); continue; }
       const st = fromGoogleTime(it.start), en = fromGoogleTime(it.end ?? it.start);
       let endDay = en.day;
@@ -318,9 +319,12 @@ async function pullDevice() {
   const from = addDays(new Date(), -WINDOW_PAST), to = addDays(new Date(), WINDOW_FUTURE);
   const { result } = await withTimeout(cal.listEventsInRange({ from: from.getTime(), to: to.getTime() }), 30000, 'קריאת אירועים');
   const seen = new Set<string>();
+  /** Copies waiting to be removed there (the event was deleted here or moved to another calendar). */
+  const leaving = new Set(syncQueue.value.filter(q => q.target === 'device' && q.op === 'delete').map(q => q.payload?.device?.eventId));
   const ownedSeries = new Set(events.value.filter(e => e.ext?.device && e.recurrence.freq !== 'none').map(e => e.ext!.device!.eventId));
   for (const it of result) {
     if (!it.calendarId || !selected.has(it.calendarId)) continue;
+    if (leaving.has(it.id) || it.masterId && leaving.has(it.masterId)) continue;
     if (it.isPartOfSeries && it.masterId && ownedSeries.has(it.masterId)) continue;
     const key = it.isPartOfSeries ? `${it.id}@${it.startDate}` : it.id;
     seen.add(key);
