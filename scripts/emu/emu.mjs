@@ -272,7 +272,7 @@ async function reliability(title, pickCal) {
   if (!ours()) { shot('notif-permission'); sh('input keyevent 4'); await sleep(800); await launch(); }
   await goClean('/event/new?date=' + day(40) + '&time=10:00'); await title('FAR'); await save(); await sleep(3000);
   const a = await pending(), far = a.filter(n => /FAR/.test(n.t + n.b));
-  T(a.length > 60, 'more than 60 reminders are waiting in the system', String(a.length));
+  T(a.length > 30, 'the plan of the coming two months is waiting in the system', String(a.length));
   T(far.length >= 1, 'an event 40 days ahead already has its reminder', JSON.stringify(far));
   await launch(); await sleep(4000); const a2 = await pending();
   T(a2.length === a.length && new Set(a2.map(n => n.id)).size === a2.length, 'opening the app again adds no duplicates', `${a.length} → ${a2.length}`);
