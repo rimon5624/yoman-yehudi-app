@@ -326,7 +326,7 @@ export function InstanceRow({ i, today, showDay }: { i: Instance; today: string;
     <>
       <span class="bar" style={{ background: i.color }} />
       <div class="grow">
-        <div class="t">{i.title || '(ללא כותרת)'} {i.overdue && <span class="badge danger">באיחור</span>} {i.external && <span class="badge">מסונכרן</span>}{i.kind === 'event' && <SyncBadge id={i.refId!} />}{i.files ? <span class="clip" aria-label={`${i.files} קבצים מצורפים`}> 📎</span> : null}</div>
+        <div class="t">{i.title || '(ללא כותרת)'} {i.overdue && <span class="badge danger">באיחור</span>} {i.external && (i.calendarId === settings.value.sharedCalendarId ? <span class="badge" aria-label="ביומן המשותף">👥 משותף</span> : <span class="badge">מסונכרן</span>)}{i.kind === 'event' && <SyncBadge id={i.refId!} />}{i.files ? <span class="clip" aria-label={`${i.files} קבצים מצורפים`}> 📎</span> : null}</div>
         <div class="s">{showDay ? `${relDay(i.day, today)} · ` : ''}<span class="num">{time}</span>{i.sub ? ` · ${i.sub}` : ''}</div>
       </div>
     </>

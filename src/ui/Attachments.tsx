@@ -13,7 +13,7 @@ function Thumb({ a }: { a: Attachment }) {
   return <span class="att-thumb att-ext" aria-hidden="true">{/pdf/.test(a.type) ? 'PDF' : ext || 'FILE'}</span>;
 }
 
-export function AttachmentsField({ value, onChange, readOnly, external }: { value: Attachment[]; onChange: (v: Attachment[]) => void; readOnly?: boolean; external?: boolean }) {
+export function AttachmentsField({ value, onChange, readOnly, external, hint }: { value: Attachment[]; onChange: (v: Attachment[]) => void; readOnly?: boolean; external?: boolean; hint?: string }) {
   const fileRef = useRef<HTMLInputElement>(null), camRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const add = async (fl: FileList | null) => {
@@ -46,7 +46,7 @@ export function AttachmentsField({ value, onChange, readOnly, external }: { valu
         <input ref={fileRef} type="file" multiple hidden aria-label="בחירת קבצים" onChange={e => add((e.target as HTMLInputElement).files)} />
         <input ref={camRef} type="file" accept="image/*" capture="environment" hidden aria-label="צילום" onChange={e => add((e.target as HTMLInputElement).files)} />
       </div>}
-      <span class="faint small">הזמנה, תוכנית כנס, כרטיס… PDF, תמונה או מסמך, עד {MAX_BYTES / 1024 / 1024}MB לקובץ. נשמר במכשיר ובגיבוי{external ? ' – לא נשלח ליומן גוגל/המכשיר' : ''}.</span>
+      <span class="faint small">{hint ?? 'הזמנה, תוכנית כנס, כרטיס…'} PDF, תמונה או מסמך, עד {MAX_BYTES / 1024 / 1024}MB לקובץ. נשמר במכשיר ובגיבוי{external ? ' – לא נשלח ליומן גוגל/המכשיר' : ''}.</span>
     </div>
   );
 }

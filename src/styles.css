@@ -703,3 +703,6 @@ input, textarea, select { scroll-margin-top: calc(84px + env(safe-area-inset-top
 /* one-hand mode has no header at the top: keep the page from running under the clock */
 :root[data-onehand="1"] body::before { content: ''; position: fixed; top: 0; inset-inline: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 19; }
 :root.kb-open[data-onehand="1"] .topbar { bottom: 0; }
+
+/* the map's own buttons stay below sheets and dialogs */
+.places-map-wrap { isolation: isolate; }

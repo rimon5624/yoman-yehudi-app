@@ -1,8 +1,8 @@
-// Files attached to events (a wedding invitation, a conference schedule…). Kept on this device in IndexedDB as base64
-// (so backups and merges carry them); opened with the phone's viewer (Android) or a new tab (web). Files that no event
-// – and no event in the trash – refers to any more are removed at start-up (after a day, so an unsaved editor is safe).
+// Files attached to events, tasks and special dates (a wedding invitation, a conference schedule…). Kept on this device in IndexedDB as base64
+// (so backups and merges carry them); opened with the phone's viewer (Android) or a new tab (web). Files that nothing
+// – also in the trash – refers to any more are removed at start-up (after a day, so an unsaved editor is safe).
 import * as DB from '../data/db';
-import type { Attachment, CalEvent } from '../data/types';
+import type { Attachment } from '../data/types';
 import { isNative } from './platform';
 
 export interface StoredFile extends Attachment { data: string; createdAt: number }
@@ -52,7 +52,7 @@ export function dataUrl(f: StoredFile): string { return `data:${f.type};base64,$
 /** Opens the file in the phone's viewer (PDF, image, Word…) or, on the web, in a new tab. */
 export async function openAttachment(a: Attachment): Promise<void> {
   const f = await getFile(a.id);
-  if (!f) throw new Error('הקובץ לא נמצא במכשיר (אולי נמחק או שהאירוע הגיע מגיבוי בלי קבצים)');
+  if (!f) throw new Error('הקובץ לא נמצא במכשיר (אולי נמחק או שהפריט הגיע מגיבוי בלי קבצים)');
   if (isNative()) {
     const { WidgetBridge } = await import('./widget');
     await WidgetBridge.openFile({ name: f.name, mime: f.type, data: f.data });
@@ -75,16 +75,16 @@ export async function shareAttachment(a: Attachment): Promise<void> {
   await deliverFile(f.name, bytes, f.type, f.name);
 }
 
-/** Ids of files still referenced by an event or by an event in the trash. */
-export function referencedFileIds(events: CalEvent[], trashed: unknown[]): Set<string> {
+/** Ids of files still referenced by an event, task or special date, also in the trash. */
+export function referencedFileIds(items: { attachments?: Attachment[] }[], trashed: unknown[]): Set<string> {
   const ids = new Set<string>();
-  for (const e of [...events, ...trashed.map((t: any) => t?.item ?? t)] as any[]) for (const a of e?.attachments ?? []) ids.add(a.id);
+  for (const e of [...items, ...trashed.map((t: any) => t?.item ?? t)] as any[]) for (const a of e?.attachments ?? []) ids.add(a.id);
   return ids;
 }
 
 /** Deletes stored files nobody refers to (older than a day). Returns how many were removed. */
-export async function cleanupFiles(events: CalEvent[], trashed: unknown[], now = Date.now()): Promise<number> {
-  const keep = referencedFileIds(events, trashed);
+export async function cleanupFiles(items: { attachments?: Attachment[] }[], trashed: unknown[], now = Date.now()): Promise<number> {
+  const keep = referencedFileIds(items, trashed);
   const d = await DB.db();
   const all = await d.getAll('files') as StoredFile[];
   let n = 0;

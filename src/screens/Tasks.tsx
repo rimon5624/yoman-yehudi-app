@@ -2,6 +2,7 @@ import { ShareMenu } from '../ui/ShareMenu';
 import { MemberChips } from './Family';
 import { useRef, useState } from 'preact/hooks';
 import { useKept } from '../ui/kept';
+import { AttachmentsField } from '../ui/Attachments';
 import { tasks, lists, events, saveTask, deleteTask, newTask, uid, showToast, now, saveList, deleteList, settings, saveSettings, restoreFromTrash } from '../data/store';
 import type { Task } from '../data/types';
 import { expand, describeRecurrence } from '../engine/recurrence';
@@ -218,6 +219,7 @@ export function TaskEditor({ id }: { id: string }) {
         <div class="field"><span class="lbl">עדיפות</span>
           <Seg value={String(t.priority) as any} onChange={(v: string) => set({ priority: +v as any })} options={[['0', 'נמוכה'], ['1', 'רגילה'], ['2', 'גבוהה'], ['3', 'דחופה']]} />
         </div>
+        <AttachmentsField value={t.attachments ?? []} onChange={v => set({ attachments: v })} hint="קבלה, טופס, תמונה…" />
         <Field label="רשימה"><Select value={t.listId} options={lists.value.map(l => [l.id, l.name] as [string, string])} onChange={v => set({ listId: v })} /></Field>
       </div>
       <div class="section-title">תתי-משימות</div>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { AttachmentsField } from '../ui/Attachments';
 import { HDate } from '@hebcal/core';
 import { specials, saveSpecial, deleteSpecial, newSpecial, showToast, now, events, saveEvent, newEvent, settings, restoreFromTrash } from '../data/store';
 import type { SpecialDate } from '../data/types';
@@ -193,6 +194,7 @@ export function SpecialEditor({ id }: { id: string }) {
         {s.phone && <div class="row"><a class="btn secondary small" href={`tel:${s.phone}`}>חיוג</a><a class="btn secondary small" href={`https://wa.me/${s.phone.replace(/\D/g, '').replace(/^0/, '972')}`} target="_blank" rel="noopener">וואטסאפ</a></div>}
         <Field label="דוא״ל"><input class="input ltr" type="email" value={s.email} onInput={e => set({ email: (e.target as HTMLInputElement).value })} /></Field>
         <Field label="הערות"><textarea class="input" value={s.notes} onInput={e => set({ notes: (e.target as HTMLTextAreaElement).value })} /></Field>
+        <AttachmentsField value={s.attachments ?? []} onChange={v => set({ attachments: v })} hint="הזמנה, תמונה, נוסח המצבה…" />
         <Toggle label="השבתה (ללא תזכורות והצגה בלוח)" checked={s.disabled} onChange={v => set({ disabled: v })} />
         <Toggle label="העברה לארכיון" checked={s.archived} onChange={v => set({ archived: v })} />
       </div>

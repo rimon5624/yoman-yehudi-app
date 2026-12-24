@@ -268,6 +268,7 @@ async function reliability(title, pickCal) {
   log('  -- reminders, moving between calendars, backup');
   await goClean('/settings/notifications');
   await js(() => { const l = [...document.querySelectorAll('main label')].find(e => /הפעלת התראות/.test(e.textContent)); const i = l.querySelector('input'); if (!i.checked) i.click(); }); await sleep(3000);
+  T(ours(), 'switching reminders on does not throw the user out to the system settings');
   if (!ours()) { shot('notif-permission'); sh('input keyevent 4'); await sleep(800); await launch(); }
   await goClean('/event/new?date=' + day(40) + '&time=10:00'); await title('FAR'); await save(); await sleep(3000);
   const a = await pending(), far = a.filter(n => /FAR/.test(n.t + n.b));
@@ -292,7 +293,7 @@ async function reliability(title, pickCal) {
   const btn = [...x.matchAll(/<node [^>]*>/g)].map(n => n[0]).find(n => /text="(SAVE|Save|שמירה|שמור)"/.test(n))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   T(!!btn, 'the system asks where to keep the copy'); if (!btn) { sh('input keyevent 4'); await sleep(1000); await launch(); return; }
   sh(`input tap ${(+btn[1] + +btn[3]) >> 1} ${(+btn[2] + +btn[4]) >> 1}`); await sleep(6000); if (!ours()) await launch();
-  const files = sh('ls -l /sdcard/Download /sdcard/Documents 2>/dev/null').split('\n').filter(l => /yoman|backup/i.test(l)); shot('backup-done');
+  const files = sh('ls -l /sdcard/Download /sdcard/Documents 2>/dev/null').split('\n').filter(l => /yoman.*\.json/i.test(l)); shot('backup-done');
   const name = files[0]?.trim().split(/\s+/).pop(), body = name ? sh(`cat /sdcard/Download/${name} 2>/dev/null || cat /sdcard/Documents/${name}`) : '';
   T(body.length > 500 && !/MOVED|ONEDAY|generic-pass/.test(body), 'the copy outside the app was written and is encrypted', files.join(' | ') + ' ' + body.length);
 }

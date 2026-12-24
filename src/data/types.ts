@@ -81,6 +81,7 @@ export interface SpecialDate {
   phone: string;
   email: string;
   notes: string;
+  attachments?: Attachment[];
   alertDaysBefore: number[]; // e.g. [7,1,0]
   reminders?: Reminders;     // yahrzeit extras
   archived: boolean;
@@ -110,6 +111,7 @@ export interface Task {
   /** Family member responsible (id from settings.family) */
   assignee?: string;
   /** Remind when arriving near a saved place (checked while the app is open or resumed). */
+  attachments?: Attachment[];
   placeId?: string;
   placeNotified?: string; // date (YYYY-MM-DD) of the last arrival reminder
   archived: boolean;
@@ -157,7 +159,10 @@ export interface NotificationSettings {
   learningTime: string;          // HH:mm
   zmanReminders: { key: string; minsBefore: number }[];
   morningSummary: boolean;
-  morningTime: string;           // HH:mm
+  morningTime: string;
+  /** Friday: Shabbat times, open tasks and next week, in one notification */
+  weekSummary?: boolean;
+  weekSummaryTime?: string;           // HH:mm
   omer: boolean;                 // nightly Sefirat HaOmer reminder at tzeit
   erevChag: boolean;             // holiday preparation reminders
   leaveBy: boolean;              // 'time to leave' alerts for events with travel time
@@ -314,6 +319,11 @@ export interface Settings {
   homeNowMoved?: boolean;
   /** the "more options" part of the event form was left open */
   eventMore: boolean;
+  /** calendar shared with a partner through the calendar account ('device:12', 'google:id'); '' = none */
+  sharedCalendarId: string;
+  /** the place before a switch offered while travelling, and the suggestion the user closed */
+  travelFrom?: string;
+  travelDismissed?: string;
   lastBackupAt: number;
   lastBackupWhere: string;
   /** Keep an .ics file of chosen categories up to date in Documents/YomanYehudi for sharing with the family. */

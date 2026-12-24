@@ -139,6 +139,29 @@ function Jewish() {
   );
 }
 
+/** One calendar of the account, shared by a couple: Google (or Outlook) carries it between the phones. */
+function SharedCalendarCard() {
+  const s = settings.value, opts = calendarOptions().filter(o => o[0] !== 'local');
+  return (
+    <Card title="יומן משותף לזוג" id="shared-calendar">
+      <p class="faint" style={{ marginTop: 0 }}>שני הטלפונים רואים ומעדכנים את אותם אירועים דרך יומן Google משותף. חינם, ובלי שרת שלנו.</p>
+      {opts.length > 0 ? <>
+        <Field label="היומן המשותף"><Select value={s.sharedCalendarId} options={[['', 'ללא'], ...opts]} onChange={v => saveSettings({ sharedCalendarId: v })} /></Field>
+        {s.sharedCalendarId && <p class="faint">בטופס האירוע יש עכשיו מתג "ביומן המשותף", ואירועים משותפים מסומנים ב-👥.</p>}
+      </> : <div class="banner">קודם מחברים את יומני {isNative() ? 'המכשיר' : 'Google'} (בהמשך המסך), ואז בוחרים כאן את היומן המשותף.</div>}
+      <details><summary>איך יוצרים יומן משותף?</summary>
+        <ol class="small">
+          <li>במחשב נכנסים ל-<bdi>calendar.google.com</bdi>, ולוחצים + ליד "יומנים אחרים" ← "יצירת יומן חדש".</li>
+          <li>בהגדרות היומן החדש, תחת "שיתוף עם אנשים", מוסיפים את כתובת ה-Gmail של בן או בת הזוג, עם הרשאה לביצוע שינויים באירועים.</li>
+          <li>בן או בת הזוג מאשרים את ההזמנה שהגיעה במייל.</li>
+          <li>בשני הטלפונים: באפליקציית Google Calendar מוודאים שהסנכרון של היומן החדש פעיל, וכאן לוחצים "רענון רשימת יומנים", מסמנים אותו ובוחרים אותו למעלה.</li>
+        </ol>
+        <p class="faint small">קבצים מצורפים, קטגוריה ובני משפחה נשארים רק בטלפון שבו נוספו. העדכון מגיע לטלפון השני כשיומן Google מסתנכרן, בדרך כלל תוך דקות.</p>
+      </details>
+    </Card>
+  );
+}
+
 function Calendars() {
   const s = settings.value;
   const [cid, setCid] = useState(s.google.clientId);
@@ -154,6 +177,7 @@ function Calendars() {
       <Card title="יומן ברירת מחדל לאירועים חדשים">
         <Select value={s.defaultCalendarId} options={calendarOptions()} onChange={v => saveSettings({ defaultCalendarId: v })} />
       </Card>
+      <SharedCalendarCard />
       <Card title="אירועים שגלשו ליום נוסף">
         <p class="faint" style={{ marginTop: 0 }}>רשימת האירועים שנמשכים יותר מיום, לקיצור של אלה שגלשו בטעות – גם ביומן המסונכרן.</p>
         <button class="btn secondary small" onClick={() => nav('/fix-days')}>בדיקה ותיקון</button>
@@ -255,6 +279,8 @@ function Notifications() {
         <Toggle label="סיכום בוקר יומי" hint="התראה אחת עם האירועים, המשימות, החגים והזמנים של היום" checked={n.morningSummary} onChange={v => set({ morningSummary: v })} />
         {n.morningSummary && <Field label="שעת סיכום הבוקר"><input class="input" type="time" value={n.morningTime} onInput={e => set({ morningTime: (e.target as HTMLInputElement).value })} /></Field>}
         {n.morningSummary && <Toggle label="הקראת הסיכום בקול כשפותחים את ההתראה" checked={n.morningSpeak} onChange={v => set({ morningSpeak: v })} />}
+        <Toggle label="סיכום של יום שישי" hint="התראה אחת: זמני השבת, המשימות הפתוחות והאירועים של השבוע הבא. אם שישי הוא חג – ביום שלפניו" checked={n.weekSummary !== false} onChange={v => set({ weekSummary: v })} />
+        {n.weekSummary !== false && <Field label="שעת סיכום השבוע"><input class="input" type="time" value={n.weekSummaryTime || '10:00'} onInput={e => set({ weekSummaryTime: (e.target as HTMLInputElement).value })} /></Field>}
         <Toggle label="ערב שבת וחג – רשימת הכנות בצהריים" hint="עם הפריטים שעוד לא סומנו ברשימה האישית (עריכה בכרטיס 'ערב שבת' בבית)" checked={n.erevShabbat} onChange={v => set({ erevShabbat: v })} />
         <Toggle label="ספירת העומר בצאת הכוכבים" hint="ותזכורת בבוקר אם לא סומן שספרת" checked={n.omer} onChange={v => set({ omer: v })} />
         <Toggle label="הכנות לחג (בדיקת חמץ, עירוב תבשילין, נר נשמה…)" checked={n.erevChag} onChange={v => set({ erevChag: v })} />

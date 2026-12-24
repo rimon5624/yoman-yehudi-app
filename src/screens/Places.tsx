@@ -8,7 +8,7 @@ import { applyMarks, findMark, metres, setMark, rememberSearch } from '../servic
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useKept, keep, readKept } from '../ui/kept';
 import { currentPlace, settings, saveSettings } from '../data/store';
-import { TopBar, Seg, Card, Empty, Sheet, Toggle } from '../ui/ui';
+import { TopBar, Seg, Card, Empty, Sheet, Toggle, chooseDialog, confirmDialog } from '../ui/ui';
 import { Icon } from '../ui/icons';
 import { fetchPlaces, placesError, geocode, navLinks, distanceKm, cacheGet, cachePut, FRESH_MS, KINDS, DEFAULT_RADIUS, KIND_LABEL, SOURCE_LABEL, type PlaceKind, type PoI, type GeoResult, type PlaceSource } from '../services/places';
 import { getLocation, peekLastFix } from '../services/location';
@@ -47,6 +47,9 @@ function initialMe(): LatLon & { src: 'gps' | 'last' | 'city' } | null {
 }
 
 const onlineCache = new Map<string, PoI[]>();   // this session (Google's terms do not allow keeping its data)
+
+const REPORT_TEXT: Record<string, string> = { closed: 'permanently closed / המקום נסגר', kosher: 'not kosher or certification changed / הכשרות אינה נכונה', moved: 'wrong location or address / המיקום או הכתובת שגויים', details: 'some details are wrong / יש פרטים שגויים' };
+export const osmNoteUrl = (p: { lat: number; lon: number }) => `https://www.openstreetmap.org/note/new#map=19/${p.lat.toFixed(6)}/${p.lon.toFixed(6)}`;
 
 export function PlacesScreen({ kind: initial }: { kind?: string }) {
   const K = `places/${initial ?? ''}/`;                                 // each entrance (synagogues, kosher…) keeps its own state
@@ -308,6 +311,16 @@ function SourcesSheet({ open, onClose, sets }: { open: boolean; onClose: () => v
   );
 }
 
+/** A note for the volunteers of OpenStreetMap. The user reads it and sends it on their site; the app sends nothing itself. */
+async function reportPlace(p: PoI) {
+  const why = await chooseDialog(`מה לא נכון ב"${p.name}"?`, [{ id: 'closed', label: 'המקום נסגר' }, { id: 'kosher', label: 'לא כשר, או שהכשרות השתנתה' }, { id: 'moved', label: 'המיקום או הכתובת שגויים' }, { id: 'details', label: 'פרט אחר שגוי (שם, טלפון, שעות)' }]);
+  if (!why) return;
+  const text = `${p.name}${p.address ? ` (${p.address})` : ''}: ${REPORT_TEXT[why]}`;
+  let copied = false; try { await navigator.clipboard.writeText(text); copied = true; } catch { /* shown in the question instead */ }
+  const ok = await confirmDialog('פתיחת הערה ב-OpenStreetMap', { detail: `${copied ? 'הטקסט הועתק' : 'זה הטקסט להעתקה'}: "${text}". בדף שייפתח מדביקים אותו, מוסיפים מה שידוע לך ושולחים. ההערה גלויה לכולם, ומתנדבים מתקנים לפיה את המפה.${why === 'closed' ? ' אפשר גם ללחוץ "הסתר" כדי להוריד את המקום מהרשימה שלך.' : ''}`, ok: 'פתיחת הדף' });
+  if (ok) window.open(osmNoteUrl(p), '_blank', 'noopener');
+}
+
 function PlaceCard({ p, sel, onSel }: { p: PoI & { fav?: boolean; verified?: boolean; hiddenByUser?: boolean }; sel: boolean; onSel: () => void }) {
   const l = navLinks(p);
   const stop = (fn: () => void) => (e: Event) => { e.stopPropagation(); fn(); };
@@ -330,6 +343,7 @@ function PlaceCard({ p, sel, onSel }: { p: PoI & { fav?: boolean; verified?: boo
         {p.email && <a class="btn ghost small" href={`mailto:${p.email}`}>מייל</a>}
         {p.link && <a class="btn ghost small" href={p.link} target="_blank" rel="noopener">{p.link.includes('foursquare') ? 'Foursquare' : 'בגוגל'}</a>}
         {!p.suspect && !p.hiddenByUser && <button class="btn ghost small" aria-label={`הסתרת ${p.name}`} onClick={stop(() => setMark(p, { mark: 'hidden' }))}>הסתר</button>}
+        <button class="btn ghost small" aria-label={`דיווח על ${p.name}`} data-report onClick={stop(() => reportPlace(p))}>דיווח</button>
         <button class="btn ghost small" onClick={e => { e.stopPropagation(); shareText(p.name, [p.name, p.address, p.phone, p.website, l.google].filter(Boolean).join('\n')); }}><Icon name="share" size={16} /></button>
       </div>
     </div>

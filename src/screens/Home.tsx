@@ -1,7 +1,7 @@
 import { MeatMilkBanner } from './Daily';
 import { useMemo, useState } from 'preact/hooks';
 import { HDate } from '@hebcal/core';
-import { settings, events, tasks, specials, categories, currentPlace, now, saveSettings, saveSettingsUndoable, saveTask, showToast, learningLog, setLearningDone, saveTask as _st, newTask } from '../data/store';
+import { settings, events, tasks, specials, categories, currentPlace, now, allPlaces, placeById, saveSettings, saveSettingsUndoable, saveTask, showToast, learningLog, setLearningDone, saveTask as _st, newTask } from '../data/store';
 import { upcomingMoments, shulTimesFor } from '../engine/shul';
 import { omerStatus, omerText, omerSefirah } from '../engine/omer';
 import { holidayPrep } from '../engine/prep';
@@ -11,7 +11,9 @@ import { orderHome, dayPart, shortHome } from '../engine/homeOrder';
 import { levana } from '../engine/extras';
 import { levanaKey } from './Tools';
 import { markPrayer } from '../services/notifications';
-import { locStatus } from '../services/location';
+import { locStatus, peekLastFix } from '../services/location';
+import { travelHint } from '../engine/travel';
+import { locateMe } from '../ui/PlacePicker';
 import { OmerTextBlock } from '../ui/OmerText';
 import { agenda, type Instance } from '../data/agenda';
 import { computeZmanim, getSunset } from '../engine/zmanim';
@@ -84,12 +86,33 @@ export function Home() {
         <button class="iconbtn" aria-label="חיפוש" onClick={() => nav('/search')}><Icon name="search" /></button>
         <button class="iconbtn" aria-label="התאמת מסך הבית" onClick={() => setEditing(true)}><Icon name="edit" /></button>
       </>} />
+      <TravelBanner />
       <MeatMilkBanner />
       <div class="grid two">
         {shown.map(w => { const r = render(w); return r ? <div class={w.size === 'large' ? 'span2' : ''}>{r}</div> : null; })}
       </div>
       {s.homeShort && (folded.length > 0 || openAll) && <div style={{ marginTop: 12 }}><button class="btn secondary block" data-home-more onClick={() => setOpenAll(!openAll)}>{openAll ? 'תצוגה מקוצרת' : 'הצגת כל המסך'}</button></div>}
       <HomeEditor open={editing} onClose={() => setEditing(false)} />
+    </div>
+  );
+}
+
+/** The phone is in another time zone, or far from the chosen place: offer to move the times there (or back home). */
+function TravelBanner() {
+  const s = settings.value, place = currentPlace.value;
+  const last = peekLastFix(), fix = last && Date.now() - last.at < 12 * 3600e3 ? last : null;
+  const h = travelHint({ phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, now: now.value, place, fix, places: allPlaces(), home: placeById(s.travelFrom || s.homePlaceId), dismissed: s.travelDismissed });
+  if (!h) return null;
+  const move = async (id: string) => { await saveSettings({ placeId: id, travelFrom: h.back ? '' : place.id !== 'gps' ? place.id : s.travelFrom, travelDismissed: '' }); showToast(`הזמנים עכשיו לפי ${placeById(id)?.name ?? ''}`, 'ok'); };
+  return (
+    <div class="banner info" data-travel style={{ display: 'block', marginBottom: 12 }}>
+      <b>{h.back ? 'חזרת הביתה?' : h.reason === 'zone' ? 'הטלפון באזור זמן אחר' : `נראה שאתה רחוק מ${place.name}`}</b>
+      <div class="small">הזמנים מוצגים לפי {place.name}.</div>
+      <div class="row wrap" style={{ marginTop: 8, gap: 8 }}>
+        {h.target && <button class="btn small" onClick={() => move(h.target!.id)}>מעבר ל{h.target.name}</button>}
+        {(!last || !h.target) && <button class="btn secondary small" onClick={async () => { const p = await locateMe(true); if (p) await move('gps'); }}>לפי המיקום שלי</button>}
+        <button class="btn ghost small" onClick={() => saveSettings({ travelDismissed: h.key })}>להשאיר</button>
+      </div>
     </div>
   );
 }
@@ -357,7 +380,7 @@ function NowCard({ ag, today }: { ag: Map<string, Instance[]>; today: string }) 
       {task && <a class="now-row" href={`#/task/${task.id}`} data-now-task>
         <Icon name="tasks" />
         <div class="grow"><div class="t ellipsis">{task.title}</div>
-          <div class="sub">{task.dueDate < today ? `באיחור · ${relDay(task.dueDate, today)}` : `להיום${task.dueTime ? ` · ${task.dueTime}` : ''}`}{due.length > 1 ? ` · ועוד ${due.length - 1} משימות` : ''}</div></div>
+          <div class="sub">{task.dueDate < today ? `באיחור · ${relDay(task.dueDate, today)}` : `להיום${task.dueTime ? ` · ${task.dueTime}` : ''}`}{due.length > 1 ? due.length === 2 ? ' · ועוד משימה' : ` · ועוד ${due.length - 1} משימות` : ''}</div></div>
       </a>}
     </section>
   );

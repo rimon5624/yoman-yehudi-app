@@ -44,3 +44,8 @@ it('short home: "now", timely cards and two more; the rest is folded, nothing is
   expect(shown.filter(w => !['smartbar', 'erevShabbat', 'levana', 'weekAhead', 'omer', 'prep'].includes(w.id))).toHaveLength(2);
   expect(shown.length + folded.length).toBe(DEFAULT_SETTINGS.home.length);
 });
+
+it('numbers in inline styles get "px", except unitless properties and zero', async () => {
+  const { withPx } = await import('../src/ui/px');
+  expect(withPx({ marginTop: 8, lineHeight: 1.6, opacity: 0.5, zIndex: 3, border: 0, width: '10%', '--x': 2 })).toEqual({ marginTop: '8px', lineHeight: 1.6, opacity: 0.5, zIndex: 3, border: 0, width: '10%', '--x': 2 });
+});

@@ -68,6 +68,8 @@ export function EventEditor({ id }: { id: string }) {
   });
   const [endOpen, setEndOpen] = useState(e.endDate > e.date);
   const more = settings.value.eventMore;
+  const shared = calendarOptions().some(o => o[0] === settings.value.sharedCalendarId && o[0] !== 'local') ? settings.value.sharedCalendarId : '';
+  const s0 = useRef(e.calendarId);           // the calendar it opened with
   const base = useRef(e);                    // what the editor opened with
   useUnsavedGuard(() => !ro && Object.keys(changedFields(base.current, e)).length > 0);
   const [attendee, setAttendee] = useState('');
@@ -199,6 +201,7 @@ export function EventEditor({ id }: { id: string }) {
             setE({ ...(rest as CalEvent), date: d, startTime: t, endTime: hm(end), endDate: dayKey(addDays(fromDayKey(d), Math.floor(end / 1440))) });
             if (zman) showToast('השעה כבר לא צמודה לזמני היום', 'ok');
           }} />
+        {!ro && shared && <Toggle label="👥 ביומן המשותף" checked={e.calendarId === shared} onChange={v => { if (v && e.zman) { setZ(undefined); showToast('ביומן חיצוני השעה קבועה – הקישור לזמני היום בוטל'); } set({ calendarId: v ? shared : e.calendarId === shared && s0.current !== shared ? s0.current : 'local' }); }} />}
         {!ro && <OverlapNote e={e} />}
         <SyncLine e={existing && existing.calendarId === e.calendarId ? { ...e, ext: existing.ext } : { ...e, ext: undefined }} onRetry={async () => { const m = await import('../services/sync'); await m.retryFailed(e.id); m.syncNow({ interactive: true }); }} />
       </div>

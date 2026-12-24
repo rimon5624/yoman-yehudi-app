@@ -88,7 +88,7 @@ export function SearchScreen() {
     if (type === 'all' || type === 'task') for (const t of tasks.value) {
       if (status === 'open' && t.done) continue;
       if (status === 'done' && !t.done) continue;
-      if (hasQ && !asDate && !matches(`${t.title} ${t.notes} ${t.subtasks.map(s => s.title).join(' ')}`, q)) continue;
+      if (hasQ && !asDate && !matches(`${t.title} ${t.notes} ${t.subtasks.map(s => s.title).join(' ')} ${(t.attachments ?? []).map(x => x.name).join(' ')}`, q)) continue;
       if (asDate && t.dueDate !== asDate) continue;
       if ((from || to) && !inRange(t.dueDate)) continue;
       if (!hasQ && !from && !to && status === 'all') continue;
@@ -96,7 +96,7 @@ export function SearchScreen() {
     }
     if (type === 'all' || type === 'special') for (const s of specials.value) {
       const hd = originalHDate(s);
-      if (hasQ && !asDate && !matches(`${s.name} ${s.relation} ${s.notes} ${formatHeb(hd)} ${hebMonthName(hd.getMonth(), hd.getFullYear())} ${gem(hd.getDate())}`, q)) continue;
+      if (hasQ && !asDate && !matches(`${s.name} ${s.relation} ${s.notes} ${(s.attachments ?? []).map(x => x.name).join(' ')} ${formatHeb(hd)} ${hebMonthName(hd.getMonth(), hd.getFullYear())} ${gem(hd.getDate())}`, q)) continue;
       const nx = nextOccurrence(s, from || today);
       if (asDate && nx?.date !== asDate) continue;
       if ((from || to) && !inRange(nx?.date)) continue;

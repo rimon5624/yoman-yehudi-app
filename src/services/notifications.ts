@@ -58,6 +58,10 @@ export async function exactAlarmStatus(): Promise<string> {
     return ex?.exact_alarm ?? 'unknown';
   } catch { return 'unknown'; }
 }
+/** Without the "Alarms & reminders" permission (off by default since Android 14) the plugin opens the system's settings
+ *  on every exact reminder, and schedules nothing until the user comes back. Ask for exact ones only when allowed. */
+async function canBeExact(): Promise<boolean> { const s = await exactAlarmStatus(); return s === 'granted' || s === 'unknown'; }
+
 export async function openExactAlarmSettings() {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   await (LocalNotifications as any).changeExactNotificationSetting?.();
@@ -130,7 +134,7 @@ async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean,
         const n = a.notification;
         if (a.actionId === 'snooze10' || a.actionId === 'snooze60') {
           const mins = a.actionId === 'snooze10' ? 10 : 60;
-          await LocalNotifications.schedule({ notifications: [{ ...n, id: (n.id % SNOOZE_BASE) + SNOOZE_BASE, schedule: { at: new Date(Date.now() + mins * 60000), allowWhileIdle: true } } as any] });
+          await LocalNotifications.schedule({ notifications: [{ ...n, isExactNotification: await canBeExact(), id: (n.id % SNOOZE_BASE) + SNOOZE_BASE, schedule: { at: new Date(Date.now() + mins * 60000), allowWhileIdle: true } } as any] });
         } else if (a.actionId === 'prayed' && n.extra?.prayer) {
           markPrayer(n.extra.date, n.extra.prayer, true);
         } else if (n.extra?.route) { nav(n.extra.route); if (n.extra.speak) setTimeout(() => import('./speech').then(m => m.readDayAloud()), 600); }
@@ -139,11 +143,12 @@ async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean,
   }
   const perm = await LocalNotifications.checkPermissions();
   if (perm.display !== 'granted') return;
+  const exact = await canBeExact();
   const pending = await LocalNotifications.getPending();
   // keep snoozed notifications (ids >= 1e9), replace the rest
   // only what changed is replaced: with a two-month plan most reminders stay as they are on every opening
   const want = new Map(plan.map(p => [notificationId(p.key) , p]));
-  const same = (x: any) => { const p = want.get(x.id); return !!p && !force && p.title === x.title && p.body === x.body && x.extra?.ch === p.channel && Math.abs(new Date(x.schedule?.at ?? 0).getTime() - p.at.getTime()) < 1000; };
+  const same = (x: any) => { const p = want.get(x.id); return !!p && !force && p.title === x.title && p.body === x.body && x.extra?.ch === p.channel && x.extra?.x === exact && Math.abs(new Date(x.schedule?.at ?? 0).getTime() - p.at.getTime()) < 1000; };
   const keep = new Set(pending.notifications.filter(same).map(x => x.id));
   const toCancel = pending.notifications.filter(p => !keep.has(p.id) && (p.id < SNOOZE_BASE || p.id === oldNotificationId(String((p as any).extra?.key ?? ''))));
   if (toCancel.length) await LocalNotifications.cancel({ notifications: toCancel.map(p => ({ id: p.id })) });
@@ -152,7 +157,7 @@ async function scheduleNative(plan: Planned[], sound: boolean, vibrate: boolean,
   await LocalNotifications.schedule({
     notifications: fresh.map(p => ({
       id: notificationId(p.key), title: p.title, body: p.body, channelId: p.channel, actionTypeId: p.action === 'prayer' ? 'prayer' : 'snoozable',
-      schedule: { at: p.at, allowWhileIdle: true }, extra: { route: p.route, key: p.key, ch: p.channel, ...(p.meta ?? {}) }, smallIcon: 'ic_stat_notify',
+      isExactNotification: exact, schedule: { at: p.at, allowWhileIdle: true }, extra: { route: p.route, key: p.key, ch: p.channel, x: exact, ...(p.meta ?? {}) }, smallIcon: 'ic_stat_notify',
     })),
   });
 }
@@ -182,7 +187,7 @@ export async function testNotification() {
   const p: Planned = { key: 'test:' + Date.now(), at: new Date(Date.now() + 5000), title: 'בדיקת התראה', body: 'אם אתה רואה הודעה זו – ההתראות פועלות.', channel: 'events', route: '/settings/notifications' };
   if (isNative()) {
     const { LocalNotifications } = await import('@capacitor/local-notifications');
-    await LocalNotifications.schedule({ notifications: [{ id: 999999, title: p.title, body: p.body, channelId: 'events', schedule: { at: p.at, allowWhileIdle: true }, smallIcon: 'ic_stat_notify' }] });
+    await LocalNotifications.schedule({ notifications: [{ id: 999999, title: p.title, body: p.body, channelId: 'events', isExactNotification: await canBeExact(), schedule: { at: p.at, allowWhileIdle: true }, smallIcon: 'ic_stat_notify' }] });
   } else {
     setTimeout(() => showWeb(p), 5000);
   }

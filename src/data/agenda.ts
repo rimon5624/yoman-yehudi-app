@@ -30,6 +30,7 @@ export interface Instance {
   recurring?: boolean;
   /** number of attached files (events) */
   files?: number;
+  calendarId?: string;
 }
 
 export const KIND_COLORS: Record<string, string> = {
@@ -90,7 +91,7 @@ export function eventInstances(list: CalEvent[], from: string, to: string, cats:
       const base: Instance = {
         key: `e:${e.id}:${occ}`, kind: 'event', day: occ, title: ov?.title ?? e.title, allDay: e.allDay, color, refId: e.id, occurrence: occ,
         start, end, sub: ov?.location ?? e.location,
-        external: e.calendarId !== 'local', readOnly: !!e.readOnly, recurring: e.recurrence.freq !== 'none', files: e.attachments?.length || undefined,
+        external: e.calendarId !== 'local', readOnly: !!e.readOnly, recurring: e.recurrence.freq !== 'none', files: e.attachments?.length || undefined, calendarId: e.calendarId,
       };
       // an event that ends exactly at 00:00 belongs to the days before midnight only
       const shown = visibleSpan({ ...e, endTime: endT });

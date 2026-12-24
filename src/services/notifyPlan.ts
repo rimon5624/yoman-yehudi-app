@@ -10,6 +10,7 @@ import { learningFor } from '../engine/learning';
 import { expand } from '../engine/recurrence';
 import { omerDayOf, omerText, omerSefirah } from '../engine/omer';
 import { holidayPrep } from '../engine/prep';
+import { weekSummary, summaryDay } from './weekSummary';
 import { daySummary } from './daySummary';
 import { HDate } from '@hebcal/core';
 import { calcTahara, DEFAULT_TAHARA } from '../engine/tahara';
@@ -202,6 +203,13 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = HORIZ
       const d = addDays(now, k);
       const sum = daySummary({ events: inp.events, tasks: inp.tasks, specials: inp.specials, categories: inp.categories ?? [], settings: s, place: inp.place }, d, { short: true });
       push({ key: `morning:${dayKey(d)}`, at: at(dayKey(d), n.morningTime || '07:00'), title: `בוקר טוב · ${sum.title}`, body: sum.lines.join(' · ').slice(0, 400), channel: 'learning', route: '/', meta: n.morningSpeak ? { speak: '1' } : undefined });
+    }
+  }
+  if (n.weekSummary !== false) {
+    for (let k = 0; k < Math.min(horizonDays, 30); k++) {
+      const d = addDays(now, k); if (d.getDay() !== 5) continue;
+      const w = weekSummary({ events: inp.events, tasks: inp.tasks, specials: inp.specials, categories: inp.categories ?? [], settings: s, place: inp.place }, d);
+      push({ key: `week:${dayKey(d)}`, at: at(dayKey(summaryDay(d, inp.place.il)), n.weekSummaryTime || '10:00'), title: w.title, body: w.body, channel: 'shabbat', route: '/' });
     }
   }
   if (n.omer) {

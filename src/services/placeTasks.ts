@@ -51,7 +51,7 @@ async function checkOnce() {
     showToast(`הגעת ל${place.name}: ${task.title}`, 'info');
     if (isNative()) {
       const { LocalNotifications } = await import('@capacitor/local-notifications');
-      await LocalNotifications.schedule({ notifications: [{ id: 1900000000 + Math.floor(Math.random() * 1e6), title: `הגעת ל${place.name}`, body: task.title, channelId: 'tasks', extra: { route: `/task/${task.id}` }, smallIcon: 'ic_stat_notify' } as any] }).catch(() => { });
+      await LocalNotifications.schedule({ notifications: [{ id: 1900000000 + Math.floor(Math.random() * 1e6), title: `הגעת ל${place.name}`, body: task.title, channelId: 'tasks', isExactNotification: false, extra: { route: `/task/${task.id}` }, smallIcon: 'ic_stat_notify' } as any] }).catch(() => { });
     }
   }
 }

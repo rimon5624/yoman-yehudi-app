@@ -74,6 +74,27 @@ await step('the search is kept too; a search opened with words starts with them'
   must(await page.$eval('main input[type=search]', e => e.value) === 'פגישה', 'lost'); must(/פגישה/.test(await text()), 'no results');
   await go('/more'); await go('/search?q=' + encodeURIComponent('תור')); must(await page.$eval('main input[type=search]', e => e.value) === 'תור', 'words ignored');
 });
+await step('a file on a task and on a special date is saved', async () => {
+  const pdf = OUT + '/doc.pdf'; fs.writeFileSync(pdf, '%PDF-1.4 test');
+  for (const [r, name, store] of [['/task/new', 'עם קובץ', 'tasks'], ['/special/new?kind=birthday', 'שם כללי', 'special']]) {
+    await go(r); await page.type('main input.input:not([type=date])', name); await (await page.$('input[aria-label="בחירת קבצים"]')).uploadFile(pdf); await page.waitForSelector('[data-att="doc.pdf"]', { timeout: 5000 }); await click('שמירה', '.topbar button');
+    const n = await page.evaluate((st, nm) => new Promise(r => { const q = indexedDB.open('yoman-yehudi'); q.onsuccess = () => { const g = q.result.transaction(st).objectStore(st).getAll(); g.onsuccess = () => r(g.result.find(x => (x.title ?? x.name) === nm)?.attachments?.length); }; }), store, name); must(n === 1, `${store}: ${n}`);
+  }
+});
+await step('travel: another time zone is offered on the home screen, switches, and offers the way back', async () => {
+  const p2 = page; await p2.emulateTimezone('America/New_York'); await go('/more'); await p2.reload({ waitUntil: 'load' }); await sleep(1200); await go('/');
+  const t = await page.$eval('[data-travel]', e => e.innerText); must(/אזור זמן אחר|רחוק/.test(t), t); await page.screenshot({ path: OUT + '/travel.png' });
+  await click('מעבר ל', '[data-travel] button'); must(!(await page.$('[data-travel]')), 'still shown');
+  await p2.emulateTimezone('Asia/Jerusalem'); await p2.reload({ waitUntil: 'load' }); await sleep(1200); must(/חזרת הביתה/.test(await page.$eval('[data-travel]', e => e.innerText)), 'no way back');
+  await click('מעבר ל', '[data-travel] button'); must(/ירושלים/.test(await page.$eval('.topbar', e => e.innerText)), 'not back');
+});
+await step('reporting a place opens an OpenStreetMap note at that spot; nothing is sent by the app', async () => {
+  await go('/places/kosher'); await page.waitForSelector('[data-report]', { timeout: 15000 });
+  await page.evaluate(() => { window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; document.querySelector('[data-report]').click(); }); await sleep(400);
+  await click('המקום נסגר', '.sheet button'); await page.screenshot({ path: OUT + '/report.png' }); await click('פתיחת הדף', '.sheet button');
+  const u = await page.evaluate(() => window.__o); must(u.length === 1 && /^https:\/\/www\.openstreetmap\.org\/note\/new#map=19\/31\.\d+\/35\.\d+$/.test(u[0]), u.join());
+});
+await step('shared calendar card explains what is missing until a calendar is connected', async () => { await go('/settings/calendars'); must(/יומן משותף לזוג/.test(await text()) && /קודם מחברים/.test(await text()), 'card'); });
 await step('encrypted backup: password twice, unreadable file, wrong password refused, right one restores', async () => {
   const cdp = await page.createCDPSession(); await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL });
   const answer = async (v) => { await page.waitForSelector('.sheet input', { timeout: 5000 }); await page.type('.sheet input', v); await page.evaluate(() => [...document.querySelectorAll('.sheet .btn')].at(-1).click()); await sleep(700); };

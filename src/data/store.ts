@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: {
     enabled: false, events: true, tasks: true, special: true, shabbat: true, shabbatMinsBefore: 60, candlesMinsBefore: 15, fasts: true,
     learning: false, learningTime: '20:00', zmanReminders: [], quietStart: '', quietEnd: '', sound: true, vibrate: true,
-    morningSummary: false, morningTime: '07:00', omer: true, erevChag: true, leaveBy: true,
+    morningSummary: false, morningTime: '07:00', weekSummary: true, weekSummaryTime: '10:00', omer: true, erevChag: true, leaveBy: true,
     prayer: { shma: false, tfila: false, minsBefore: 30 }, erevShabbat: true, morningSpeak: false, backupReminder: true, placeTasks: true,
     seasonal: true, yizkor: false, shul: { on: false, mins: 15 }, status: false,
   },
@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'tpl-doctor', name: 'תור לרופא', title: 'תור לרופא', durationMins: 30, allDay: false, alerts: [1440, 60], categoryId: 'health', startTime: '09:00', travelMins: 20 },
     { id: 'tpl-simcha', name: 'שמחה (חתונה/בר מצווה)', title: 'חתונה של ', durationMins: 240, allDay: false, alerts: [10080, 1440], categoryId: 'simcha', startTime: '19:30', travelMins: 45 },
   ],
-  shulName: '', shulTimes: [], shabbatMode: 'off', shabbatModeManualOn: false, oneHand: false, weather: true, stickyHeader: true, monthCells: 'titles', calendarCompact: true, monthScroll: 'vertical', periodStrip: false, homeByTime: true, startTab: '/', readerScale: 1.15, azkaraNames: [], azkaraHistory: [], showTahara: true, toolUse: {}, seenWhatsNew: '', privacy: { lock: false, areas: ['tahara', 'maaser', 'mourning', 'kaddish'], pinHash: '', minutes: 5 }, levana: { startDays: 3, endRule: 'moldos', remind: true }, levanaDone: {}, challah: { shiur: 'naeh', remind: false, weekday: 5, time: '09:00' }, maaser: { rate: 0.1, entries: [] }, autoBackup: true, homeShort: true, eventMore: false, lastBackupAt: 0, lastBackupWhere: '', familyExport: { enabled: false, categoryIds: [], name: 'משפחה', lastWritten: 0, where: '' }, weekTemplates: [], savedPlaces: [], zmanimChecks: {}, shabbatChecklist: [
+  shulName: '', shulTimes: [], shabbatMode: 'off', shabbatModeManualOn: false, oneHand: false, weather: true, stickyHeader: true, monthCells: 'titles', calendarCompact: true, monthScroll: 'vertical', periodStrip: false, homeByTime: true, startTab: '/', readerScale: 1.15, azkaraNames: [], azkaraHistory: [], showTahara: true, toolUse: {}, seenWhatsNew: '', privacy: { lock: false, areas: ['tahara', 'maaser', 'mourning', 'kaddish'], pinHash: '', minutes: 5 }, levana: { startDays: 3, endRule: 'moldos', remind: true }, levanaDone: {}, challah: { shiur: 'naeh', remind: false, weekday: 5, time: '09:00' }, maaser: { rate: 0.1, entries: [] }, autoBackup: true, homeShort: true, eventMore: false, sharedCalendarId: '', lastBackupAt: 0, lastBackupWhere: '', familyExport: { enabled: false, categoryIds: [], name: 'משפחה', lastWritten: 0, where: '' }, weekTemplates: [], savedPlaces: [], zmanimChecks: {}, shabbatChecklist: [
     { id: 'c1', text: 'להדליק פלטה ולמלא מיחם' }, { id: 'c2', text: 'לכוון שעון שבת' }, { id: 'c3', text: 'להכין נרות שבת' },
     { id: 'c4', text: 'לכבות את הנורה במקרר' }, { id: 'c5', text: 'להכין יין וחלות לקידוש' },
   ], checklistDone: {}, prayerDone: {}, freeSlots: { from: '08:00', to: '22:00', minMins: 60, days: 7, skipShabbat: true }, holidayThemes: true, zmanimLarge: false,

@@ -4,7 +4,7 @@ import { WHATS_NEW } from './data/whatsNew';
 import { isLocked, unlockedUntil, relock } from './services/lock';
 import { useEffect, useState } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { ready, settings, saveSettings, toast, now, dataVersion, currentPlace, showToast, events, trash } from './data/store';
+import { ready, settings, saveSettings, toast, now, dataVersion, currentPlace, showToast, events, tasks, specials, trash } from './data/store';
 import { route, parseRoute, ConfirmHost, PromptHost, ChoiceHost, Sheet, Seg, nav, closeTopOverlay } from './ui/ui';
 import { Icon } from './ui/icons';
 import { Home } from './screens/Home';
@@ -136,7 +136,7 @@ export function App() {
       import('./services/placeTasks').then(m => m.checkPlaceTasks()).catch(() => { });
       preloadScreens();
       // attached files no event (or trashed event) refers to any more
-      import('./services/attachments').then(m => m.cleanupFiles(events.value, trash.value)).catch(() => { });
+      import('./services/attachments').then(m => m.cleanupFiles([...events.value, ...tasks.value, ...specials.value], trash.value)).catch(() => { });
       const st = settings.value;
       if ((st.google.connected && st.google.autoSync && !isNative()) || (st.device.enabled && isNative())) syncNow().catch(() => { });
     };

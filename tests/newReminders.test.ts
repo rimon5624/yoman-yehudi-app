@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULT_SETTINGS, currentPlace } from '../src/data/store';
 import { planNotifications } from '../src/services/notifyPlan';
 
-const off = { ...DEFAULT_SETTINGS.notifications, enabled: true, events: false, tasks: false, special: false, shabbat: false, fasts: false, omer: false, erevChag: false, leaveBy: false, erevShabbat: false, seasonal: false, yizkor: false, backupReminder: false };
+const off = { ...DEFAULT_SETTINGS.notifications, enabled: true, events: false, tasks: false, special: false, shabbat: false, fasts: false, omer: false, erevChag: false, leaveBy: false, erevShabbat: false, seasonal: false, yizkor: false, backupReminder: false, weekSummary: false };
 const S = (p: any = {}, n: any = {}) => ({ ...structuredClone(DEFAULT_SETTINGS), shabbatMode: 'off', levana: { ...DEFAULT_SETTINGS.levana, remind: false }, challah: { ...DEFAULT_SETTINGS.challah, remind: false }, ...p, notifications: { ...off, ...n } }) as any;
 const plan = (s: any, now = new Date(2026, 9, 25, 8)) => planNotifications({ events: [], tasks: [], specials: [], settings: s, place: currentPlace.value }, now, 14, 500);
 
