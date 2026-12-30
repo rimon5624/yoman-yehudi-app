@@ -360,8 +360,8 @@ async function calendar() {
   r = dbEvents().filter(x => x.title === 'STRETCHED'); T((r[0]?.dtend - r[0]?.dtstart) === 864e5, 'clean-up shortens it in the phone calendar too', JSON.stringify(r));
 
   await goClean('/places/kosher'); await sleep(6000); await clickText('מקורות'); await sleep(600);
-  await js(() => document.querySelector('[data-refresh-places]').click()); await sleep(9000);
-  const said = await js(() => document.body.innerText.match(/מאגר המקומות (מעודכן|עודכן)|לא הצלחתי לעדכן את המאגר/)?.[0] ?? ''); shot('places-refresh');
+  await js(() => document.querySelector('[data-refresh-places]').click());
+  let said = ''; for (let i = 0; i < 60 && !said; i++) { await sleep(400); said = await js(() => document.body.innerText.match(/מאגר המקומות (מעודכן|עודכן)|לא הצלחתי לעדכן את המאגר/)?.[0] ?? ''); } shot('places-refresh');
   T(/^מאגר/.test(said), 'the places datasets are checked against the public repository from the phone', said);
   await reliability(title, pickCal).catch(e => { bad('reliability run stopped: ' + e.message.split('\n')[0]); shot('rel-stop'); });
 
