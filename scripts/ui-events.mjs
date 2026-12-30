@@ -77,13 +77,16 @@ await step('series: one occurrence moved to another day is kept, the rest unchan
   eq([s.date, s.exdates, one.date, one.endDate, one.recurrence.freq], ['2026-12-24', ['2026-12-31'], '2027-01-01', '2027-01-01', 'none']);
 });
 await step('clean-up screen: shorten a stretched event', async () => {
-  await go('/event/new?date=2026-12-24&endDate=2026-12-25&allDay=1'); await title('גלש');
+  // the list opens on coming events, so the date follows the clock
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day0 = iso(new Date(Date.now() + 5 * 864e5)), day1 = iso(new Date(Date.now() + 6 * 864e5));
+  await go(`/event/new?date=${day0}&endDate=${day1}&allDay=1`); await title('גלש');
   eq(await page.$eval('.span-note', e => e.dataset.span), '1');
   await click('שמירה', '.topbar button');
   await go('/fix-days'); await page.waitForSelector('.fixdays'); await page.screenshot({ path: OUT + '/fix-days.png' });
   await page.click('.fixdays [aria-label="פחות יום"]'); await sleep(200);
   await click('שמירה (1)', 'button'); await click('קיצור', 'button'); await sleep(500);
-  const e = (await idb()).find(x => x.title === 'גלש'); eq([e.date, e.endDate], ['2026-12-24', '2026-12-24']);
+  const e = (await idb()).find(x => x.title === 'גלש'); eq([e.date, e.endDate], [day0, day0]);
   if (await page.$('.fixdays')) throw new Error('still listed');
 });
 await step('small phone: when the keyboard takes half the screen the typed field stays in view, clear of the pinned header', async () => {
