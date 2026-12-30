@@ -2,6 +2,7 @@
 // Usage: npx vite preview --port 4173 & node scripts/ui-simple.mjs <outDir>
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 const OUT = resolve(process.argv[2] ?? 'simple-out'), DL = OUT + '/dl';
 const BASE = process.env.BASE ?? 'http://localhost:4173/';
@@ -13,7 +14,12 @@ const fail = async (m) => { console.log('FAIL: ' + m); try { await page.screensh
 const step = async (name, fn) => { try { await fn(); console.log('✓ ' + name); } catch (e) { await fail(`${name}: ${e.message}`); } };
 const must = (c, m) => { if (!c) throw new Error(m); };
 await page.setRequestInterception(true);
-page.on('request', req => req.url().startsWith(BASE) ? req.continue() : req.respond({ status: 404, body: '' }));
+const RAW = 'https://raw.githubusercontent.com/rimon5624/yoman-yehudi-app/main/public/'; let published = {}, rawAsked = [];
+page.on('request', req => {
+  const u = req.url(); if (u.startsWith(BASE)) return req.continue();
+  if (u.startsWith(RAW)) { const f = u.slice(RAW.length); rawAsked.push(f); if (published[f]) return req.respond({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: published[f] }); }
+  req.respond({ status: 404, body: '' });
+});
 page.on('pageerror', e => fail('page error ' + e.message));
 await page.setViewport({ width: 393, height: 852, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 await page.emulateTimezone('Asia/Jerusalem');
@@ -93,6 +99,19 @@ await step('reporting a place opens an OpenStreetMap note at that spot; nothing 
   await page.evaluate(() => { window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; document.querySelector('[data-report]').click(); }); await sleep(400);
   await click('המקום נסגר', '.sheet button'); await page.screenshot({ path: OUT + '/report.png' }); await click('פתיחת הדף', '.sheet button');
   const u = await page.evaluate(() => window.__o); must(u.length === 1 && /^https:\/\/www\.openstreetmap\.org\/note\/new#map=19\/31\.\d+\/35\.\d+$/.test(u[0]), u.join());
+});
+await step('places are refreshed when their screen opens, without an app update; not again within a week', async () => {
+  const cur = JSON.parse(fs.readFileSync('public/places-data.json', 'utf8')), ov = JSON.parse(fs.readFileSync('public/places-overture.json', 'utf8'));
+  cur.generated = '2030-01-01T00:00:00Z'; cur.p.unshift(['n999999', 31, 3177800, 3523500, 'מקום חדש מהרענון']);      // every kind, at the test position
+  const h = d => createHash('sha256').update(JSON.stringify(d.p)).digest('hex');
+  published = { 'places-meta.json': JSON.stringify({ osm: { generated: cur.generated, hash: h(cur), n: cur.p.length }, overture: { generated: ov.generated, hash: h(ov), n: ov.p.length } }), 'places-data.json': JSON.stringify(cur) };
+  await go('/'); rawAsked = []; await sleep(1500); must(rawAsked.length === 0, 'asked before the screen was opened');
+  await go('/places/kosher'); await page.waitForFunction(() => document.querySelector('main').innerText.includes('מקום חדש מהרענון'), { timeout: 15000 });
+  must(rawAsked.join() === 'places-meta.json,places-data.json', rawAsked.join());
+  rawAsked = []; await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => document.querySelector('main').innerText.includes('מקום חדש מהרענון'), { timeout: 15000 }); await sleep(800); must(!rawAsked.length, 'asked again');
+  await click('מקורות', 'main button'); await page.waitForSelector('[data-refresh-places]'); await sleep(300); await page.screenshot({ path: OUT + '/refresh.png' });
+  await page.evaluate(() => document.querySelector('[data-refresh-places]').click()); await sleep(1500); must(rawAsked.join() === 'places-meta.json', 'button: ' + rawAsked.join());
+  await page.evaluate(() => document.querySelectorAll('.backdrop').forEach(b => b.click())); await sleep(300);
 });
 await step('shared calendar card explains what is missing until a calendar is connected', async () => { await go('/settings/calendars'); must(/יומן משותף לזוג/.test(await text()) && /קודם מחברים/.test(await text()), 'card'); });
 await step('encrypted backup: password twice, unreadable file, wrong password refused, right one restores', async () => {

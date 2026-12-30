@@ -1,6 +1,7 @@
 name: Places dataset (OpenStreetMap)
 
-# Rebuilds public/places-data.json (all Jewish places worldwide) weekly and on demand, commits it and rebuilds the APK.
+# Rebuilds public/places-data.json (all Jewish places worldwide) weekly and on demand, and commits it.
+# No new version of the app: the app downloads the changed files itself when the places screen is opened.
 on:
   workflow_dispatch:
   schedule:
@@ -8,7 +9,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   data:
@@ -37,16 +37,14 @@ jobs:
           grep -E "elements in|HTTP|failed|after|counts|Error" data-log.txt | tail -40 >> ann.txt || true
           body=$(sed -e 's/%/%25/g' ann.txt | awk '{printf "%s%%0A", $0}')
           echo "::notice title=places data::$body"
-      - name: Commit and rebuild the app
+      - name: Commit (the app picks it up by itself)
         run: |
           test -f places-data-summary.txt -o -f places-overture-summary.txt || exit 1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A public/places-data.json public/places-overture.json
+          node scripts/places-data/meta.mjs
+          git add -A public/places-data.json public/places-overture.json public/places-meta.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Places datasets: weekly OpenStreetMap + Overture refresh"
           git pull --rebase
           git push
-          gh workflow run android.yml --ref main
-        env:
-          GH_TOKEN: ${{ github.token }}

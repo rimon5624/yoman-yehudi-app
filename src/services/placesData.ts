@@ -1,4 +1,5 @@
-// On-device datasets of Jewish places worldwide, shipped with the app and rebuilt weekly by CI:
+// On-device datasets of Jewish places worldwide, shipped with the app, rebuilt weekly by CI and refreshed from
+// the public repository when the places screen is opened (placesRefresh.ts):
 //   places-data.json     – OpenStreetMap (ODbL)
 //   places-overture.json – Overture Maps places (CDLA-Permissive-2.0), much better coverage of businesses
 // Searching them is instant and works offline; online sources (live OSM, Google, Foursquare) are optional extras.
@@ -57,18 +58,40 @@ export function inBox(all: Place0[], kind: PlaceKind, box: [number, number, numb
   return from ? out.sort((a, b) => a.dist! - b.dist!) : out.sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
-export interface LoadedSet { all: Place0[]; generated: string; source: PlaceSource }
+export interface LoadedSet { all: Place0[]; generated: string; source: PlaceSource; hash: string }
+type SetName = 'osm' | 'overture';
 const loaded = new Map<string, Promise<LoadedSet | null>>();
-const FILES: Partial<Record<PlaceSource, string>> = { osm: './places-data.json', overture: './places-overture.json' };
-/** Loads a bundled dataset once (null if this build has none). */
-export function loadDataset(src: 'osm' | 'overture'): Promise<LoadedSet | null> {
+const FILES: Record<SetName, string> = { osm: './places-data.json', overture: './places-overture.json' };
+
+// A newer copy downloaded by placesRefresh.ts. Kept in the browser cache and not in the database, so backups stay small.
+const CACHE = 'places-data', copyUrl = (n: SetName) => `https://places.local/${n}.json`;
+export async function readCopy(n: SetName): Promise<Dataset | null> {
+  try { return await (await (await caches.open(CACHE)).match(copyUrl(n)))?.json() ?? null; } catch { return null; }
+}
+export async function writeCopy(n: SetName, ds: Dataset): Promise<void> {
+  await (await caches.open(CACHE)).put(copyUrl(n), new Response(JSON.stringify(ds), { headers: { 'Content-Type': 'application/json' } }));
+}
+/** Hash of the places themselves (the build date alone does not count as a change). Same as scripts/places-data/meta.mjs. */
+export async function digest(ds: Dataset): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(ds.p)));
+  return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const build = async (ds: Dataset, src: SetName): Promise<LoadedSet> => ({ all: unpack(ds, src), generated: ds.generated, source: src, hash: await digest(ds).catch(() => '') });
+/** The newer of the file shipped with the app and the downloaded copy (an app update can bring a newer file). */
+export const newer = (a: Dataset | null, b: Dataset | null): Dataset | null => !a?.p?.length ? (b?.p?.length ? b : null) : !b?.p?.length ? a : Date.parse(b.generated) > Date.parse(a.generated) ? b : a;
+
+/** Loads a dataset once (null if this build has none). */
+export function loadDataset(src: SetName): Promise<LoadedSet | null> {
   let p = loaded.get(src);
   if (!p) {
-    p = fetch(FILES[src]!).then(r => r.ok ? r.json() : null)
-      .then((ds: Dataset | null) => ds?.p?.length ? { all: unpack(ds, src), generated: ds.generated, source: src } : null).catch(() => null);
+    p = Promise.all([fetch(FILES[src]).then(r => r.ok ? r.json() as Promise<Dataset> : null).catch(() => null), readCopy(src)])
+      .then(([own, copy]) => { const ds = newer(own, copy); return ds ? build(ds, src) : null; }).catch(() => null);
     loaded.set(src, p);
   }
   return p;
+}
+export async function replaceDataset(src: SetName, ds: Dataset): Promise<LoadedSet> {
+  const x = await build(ds, src); loaded.set(src, Promise.resolve(x)); return x;
 }
 /** Back-compat: the OpenStreetMap dataset. */
 export const loadPlacesData = () => loadDataset('osm');

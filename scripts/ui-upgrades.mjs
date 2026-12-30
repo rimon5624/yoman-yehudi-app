@@ -193,8 +193,8 @@ await step("what's new: shown once after an update, link opens the feature, not 
   await go('/'); await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => document.querySelectorAll('button').length > 0, { timeout: 20000 }); await new Promise(r => setTimeout(r, 400)); await sleep(800);
   if (!await page.$('[data-whats-new]')) throw new Error('not shown after update');
   await page.screenshot({ path: OUT + '/up-whatsnew.png' });
-  await clickText('גיבוי מוצפן', '[data-whats-new] button'); await sleep(500);
-  if (!/הגנה על הגיבוי/.test(await text())) throw new Error('link');
+  await clickText('מאגר המקומות מתעדכן', '[data-whats-new] button'); await sleep(500);
+  if (!/כשר/.test(await text())) throw new Error('link');
   await go('/'); await sleep(400);
   if (await page.$('[data-whats-new]')) throw new Error('shown again');
   await go('/settings/about'); await clickText('מה חדש בגרסה'); await sleep(300);

@@ -7,11 +7,12 @@ import { ShareMenu } from '../ui/ShareMenu';
 import { applyMarks, findMark, metres, setMark, rememberSearch } from '../services/placeMarks';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useKept, keep, readKept } from '../ui/kept';
-import { currentPlace, settings, saveSettings } from '../data/store';
+import { currentPlace, settings, saveSettings, showToast } from '../data/store';
 import { TopBar, Seg, Card, Empty, Sheet, Toggle, chooseDialog, confirmDialog } from '../ui/ui';
 import { Icon } from '../ui/icons';
 import { fetchPlaces, placesError, geocode, navLinks, distanceKm, cacheGet, cachePut, FRESH_MS, KINDS, DEFAULT_RADIUS, KIND_LABEL, SOURCE_LABEL, type PlaceKind, type PoI, type GeoResult, type PlaceSource } from '../services/places';
 import { getLocation, peekLastFix } from '../services/location';
+import { refreshPlaces } from '../services/placesRefresh';
 import { loadDataset, nearFrom, inBox, mergePlaces, type LoadedSet } from '../services/placesData';
 import { googleSearch, foursquareSearch, externalSearches, inIsrael } from '../services/placeSources';
 import { shareText } from '../services/share';
@@ -85,6 +86,15 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
   }, []);
   // on-device datasets
   useEffect(() => { for (const s of ['osm', 'overture'] as const) loadDataset(s).then(d => setSets(x => ({ ...x, [s]: d }))); }, []);
+  // a week-old dataset is refreshed when the screen is opened; the places already in the phone are shown meanwhile
+  const ready = sets.osm !== undefined && sets.overture !== undefined;
+  const refresh = async (force = false) => {
+    const names = (['osm', 'overture'] as const).filter(s => P[s]); if (!names.length) return;
+    const r = await refreshPlaces(names, force);
+    if (r.state === 'updated') { setSets(x => ({ ...x, ...r.sets })); showToast('מאגר המקומות עודכן', 'ok'); }
+    else if (force) showToast(r.state === 'failed' ? 'לא הצלחתי לעדכן את המאגר. בדוק את החיבור לרשת' : 'מאגר המקומות מעודכן', r.state === 'failed' ? 'error' : 'ok');
+  };
+  useEffect(() => { if (ready) refresh(); }, [ready, P.osm, P.overture]);
 
   const center: Center | null = pick ?? (me ? { lat: me.lat, lon: me.lon, label: me.src === 'gps' ? 'המיקום שלי' : me.src === 'last' ? 'המיקום האחרון שלי' : currentPlace.value.name, type: 'me' } : null);
   const useBox = !!(center?.country && center.box && whole);
@@ -283,20 +293,23 @@ export function PlacesScreen({ kind: initial }: { kind?: string }) {
         <p class="faint small">אפשר להוסיף מקום חסר בעצמך ב-openstreetmap.org. נתונים: © OpenStreetMap contributors (ODbL) · Overture Maps Foundation (CDLA-Permissive-2.0){enabledOnline.includes('google') ? ' · Google' : ''}{enabledOnline.includes('fsq') ? ' · Foursquare' : ''}. מפה: OpenStreetMap / Esri.</p>
       </Card>}
 
-      <SourcesSheet open={srcOpen} onClose={() => setSrcOpen(false)} sets={sets} />
+      <SourcesSheet open={srcOpen} onClose={() => setSrcOpen(false)} sets={sets} onRefresh={() => refresh(true)} />
     </div>
   );
 }
 
-function SourcesSheet({ open, onClose, sets }: { open: boolean; onClose: () => void; sets: Partial<Record<'osm' | 'overture', LoadedSet | null>> }) {
+function SourcesSheet({ open, onClose, sets, onRefresh }: { onRefresh: () => Promise<void>; open: boolean; onClose: () => void; sets: Partial<Record<'osm' | 'overture', LoadedSet | null>> }) {
+  const [busy, setBusy] = useState(false);
   const P = settings.value.places;
   const set = (patch: Partial<typeof P>) => saveSettings({ places: { ...settings.value.places, ...patch } });
   const date = (s?: LoadedSet | null) => s ? ` · עודכן ${new Date(s.generated).toLocaleDateString('he-IL')}` : s === null ? ' · לא קיים בגרסה זו' : '';
   return (
     <Sheet open={open} onClose={onClose} title="מאיפה לחפש">
       <p class="faint small" style={{ marginTop: 0 }}>אפשר לבחור מקור אחד או לשלב כמה – אותו מקום שמופיע בכמה מקורות יוצג פעם אחת.</p>
-      <Toggle label="OpenStreetMap – במכשיר" hint={`מיידי, בלי רשת. מתעדכן כל שבוע${date(sets.osm)}`} checked={P.osm} onChange={v => set({ osm: v })} />
+      <Toggle label="OpenStreetMap – במכשיר" hint={`מיידי, בלי רשת${date(sets.osm)}`} checked={P.osm} onChange={v => set({ osm: v })} />
       <Toggle label="Overture Maps – במכשיר" hint={`כיסוי רחב של עסקים ומסעדות (Meta, Microsoft ועוד). מיידי, בלי רשת${date(sets.overture)}`} checked={P.overture} onChange={v => set({ overture: v })} />
+      <p class="faint small">המאגרים שבמכשיר מתרעננים לבד בכניסה למסך המקומות, לכל היותר פעם בשבוע (עד כ-1.5MB, ורק אם השתנו).</p>
+      <button class="btn secondary small" disabled={busy} data-refresh-places onClick={async () => { setBusy(true); try { await onRefresh(); } finally { setBusy(false); } }}>{busy ? 'מעדכן…' : 'עדכון המאגר עכשיו'}</button>
       <Toggle label="OpenStreetMap – שרת חי" hint="הנתונים העדכניים ביותר, אבל השרתים הציבוריים לרוב עמוסים ואיטיים" checked={P.live} onChange={v => set({ live: v })} />
       <Toggle label="Google" hint={P.googleKey ? 'הכיסוי הטוב ביותר. דורש רשת; לפי מכסת החשבון שלך' : 'דורש מפתח API (למטה)'} checked={P.google && !!P.googleKey} onChange={v => set({ google: v })} />
       <label class="field"><span class="lbl">מפתח Google Places API</span>
