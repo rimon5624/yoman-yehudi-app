@@ -9,6 +9,7 @@ export interface Item {
   st: Status; milk: Milk; pesach: Pesach; codes: string[]; pack?: string; note?: string; exp?: string; url?: string;
   importer?: string; maker?: string; country?: string; certNo?: string; batch?: string; attrs?: string; label?: string;
   /** the list says the package must carry the symbol */ symbol?: boolean;
+  /** the barcode is mentioned only in a remark */ inNote?: boolean;
   /** the list itself says this one is not acceptable / warns */ neg?: boolean;
   /** text found in a document: the lines as printed, and the page */ page?: number; lines?: string[]; y?: number;
   hay: string;
@@ -118,18 +119,25 @@ export function parseCyprus(rows: string[][]): Item[] {
 
 // ---- documents (PDF)
 
-export interface PdfText { str: string; x: number; y: number; h: number }
+export interface PdfText { str: string; x: number; y: number; h: number; w?: number }
 export interface Line { page: number; y: number; parts: { x: number; s: string; h: number }[] }
 /** Pieces of text on a page → lines from top to bottom, each with its columns from left to right. */
 export function toLines(page: number, items: PdfText[]): Line[] {
-  const rows: Line[] = [];
+  const rows: Line[] = [], ends = new Map<Line['parts'][0], number>();
   for (const t of items) {
     if (!t.str.trim()) continue;
     let r = rows.find(q => Math.abs(q.y - t.y) <= 2.5);
     if (!r) { r = { page, y: t.y, parts: [] }; rows.push(r); }
-    r.parts.push({ x: t.x, s: t.str.replace(/\s+/g, ' '), h: t.h });
+    const part = { x: t.x, s: t.str.replace(/\s+/g, ' '), h: t.h }; if (t.w) ends.set(part, t.x + t.w); r.parts.push(part);
   }
-  for (const r of rows) r.parts.sort((a, b) => a.x - b.x);
+  for (const r of rows) {
+    r.parts.sort((a, b) => a.x - b.x);
+    // a word (or a barcode) that the file stores in pieces: pieces that touch are one
+    for (let i = 1; i < r.parts.length;) {
+      const a = r.parts[i - 1], b = r.parts[i], e = ends.get(a);
+      if (e != null && Math.abs(b.x - e) < 0.12 * b.h && !/ $/.test(a.s) && !/^ /.test(b.s)) { a.s += b.s; a.h = Math.max(a.h, b.h); const n = ends.get(b); if (n != null) ends.set(a, n); else ends.delete(a); r.parts.splice(i, 1); } else i++;
+    }
+  }
   return rows.sort((a, b) => b.y - a.y);
 }
 export const lineText = (l: Line) => l.parts.map(p => p.s).join(' ').replace(/\s+/g, ' ').replace(/ ([,;:.)])/g, '$1').trim();
@@ -259,7 +267,11 @@ export function searchItems(items: Item[], words: string[], today: string, cap =
   }
   return { list: list.slice(0, cap), total: list.length };
 }
-export function byCode(items: Item[], code: string): Item[] { const n = normCode(code); return n.length < 6 ? [] : items.filter(i => i.codes.some(c => normCode(c) === n)); }
+/** Also finds a code that a list mentions only in a remark ("… is not permitted"): marked, so that it is not taken for an approval. */
+export function byCode(items: Item[], code: string): Item[] {
+  const n = normCode(code); if (n.length < 6) return [];
+  return items.flatMap(i => i.codes.some(c => normCode(c) === n) ? [i] : i.note?.includes(n) && (i.note.match(/\d{8,14}/g) ?? []).some(c => normCode(c) === n) ? [{ ...i, id: i.id + ':note', inNote: true }] : []);
+}
 /** Products of the same list with a similar name (other flavours or sizes, that may differ in status). */
 export function variants(items: Item[], it: Item, cap = 8): Item[] {
   if (it.lines) return [];
@@ -284,6 +296,7 @@ export function alerts(i: Item, s: SourceInfo, today: string, prefs: Prefs, matc
   else if (expired(i, today)) add('bad', `התוקף הרשום עבר (${fmt(i.exp!)}). לא להסתמך בלי בדיקה מול גוף הכשרות.`);
   else if (i.exp && +i.exp.slice(0, 4) > +today.slice(0, 4) + 10) add('bad', `התוקף הרשום במקור (${fmt(i.exp)}) נראה כטעות הקלדה. לא להסתמך עליו.`);
   else if (i.exp === today) add('warn', 'התוקף הרשום מסתיים היום.');
+  if (i.inNote) add('bad', 'הברקוד מוזכר רק בהערה ליד המוצר הזה, אולי דווקא כחריג. לקרוא את ההערה במלואה.');
   if (i.neg) add('bad', 'ברשימה כתובה ליד המוצר הסתייגות או אזהרה. לקרוא את הנוסח המקורי.');
   if (i.lines) add('warn', 'זו שורה מתוך מסמך, ולא רשומה מסודרת. לפתוח את העמוד ולוודא שהיא מדברת על המוצר שביד.');
   if (match === 'name') add('warn', i.codes.length ? 'נמצא לפי שם. להשוות את הברקוד שברשימה לברקוד שעל האריזה.' : 'נמצא לפי שם, וברשימה אין ברקוד. לוודא שזה בדיוק אותו מוצר.');
@@ -309,12 +322,13 @@ export const fmtDay = fmt;
 /** One line that says what the record says, and nothing more. */
 export function summary(i: Item): string {
   if (i.lines) return 'מופיע במסמך';
+  if (i.inNote) return 'מוזכר בהערה';
   const milk = i.st === 'D' ? i.milk === 'israel' ? ', חלב ישראל' : i.milk === 'powder' ? ', אבקת חלב נכרי' : i.milk === 'stam' ? (i.src === 'il' ? ', חמאת נכרי' : ', לא חלב ישראל') : '' : '';
   const pes = i.pesach === 'yes' ? ' · כשר לפסח' : i.pesach === 'kitniyot' ? ' · לפסח לאוכלי קטניות' : '';
   return (i.st ? STATUS_LABEL[i.st] : 'מופיע ברשימה') + milk + pes;
 }
 /** Do the records disagree about something that matters? Shown above the results of a scanned product. */
 export function disagreements(list: Item[]): string[] {
-  const out: string[] = [], st = new Set(list.map(i => i.st).filter(Boolean)); if (st.has('P') && st.has('D')) out.push('מקור אחד כותב פרווה ומקור אחר חלבי');
+  const out: string[] = [], st = new Set(list.filter(i => !i.inNote).map(i => i.st).filter(Boolean)); if (st.has('P') && st.has('D')) out.push('מקור אחד כותב פרווה ומקור אחר חלבי');
   return out;
 }

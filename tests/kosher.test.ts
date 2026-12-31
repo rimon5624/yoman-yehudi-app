@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as K from '../src/engine/kosherLists';
 import { SOURCES, safeUrl, sourceOf } from '../src/engine/kosherSources';
 import { KOSHER_LINKS, AGENCIES } from '../src/engine/kosherLinks';
-import { swissUpdates, okIl, digestIl } from '../src/services/kosherData';
+import { swissUpdates, okIl, digestIl, nativeBytes } from '../src/services/kosherData';
 import { expandUpcE } from '../src/services/barcode';
 import { pack } from '../scripts/kosher/pack.mjs';
 
@@ -63,6 +63,7 @@ describe('other lists', () => {
     expect(i.map(x => [x.name, x.note, x.st])).toEqual([['Drink', 'Marke Nur mit Code A', 'P'], ['Joghurt Natur mit Kokos', 'Marke Nur mit Code A', 'P'], ['Sirup', 'Andere', 'P']]); expect(i[0].pack).toBe('1 l');
   });
   it('only update sheets newer than the list, once each', () => { const u = (d: string) => `<a href="https://igb.ch/wp-content/uploads/2026/12/Koscherupdate_${d}.pdf">`; expect(swissUpdates(u('13.12.2026') + u('17.12.2026') + u('13.12.2026') + u('01.12.2025'), 'https://igb.ch/x/Koscherliste.IGB_.20260106.pdf').map(x => x.day)).toEqual(['20261217', '20261213']); });
+  it('a word stored in touching pieces is one word; columns stay apart', () => { const l = K.toLines(1, [{ str: '202', x: 174, y: 17, h: 10, w: 14 }, { str: '6', x: 188.2, y: 17.4, h: 10, w: 5 }, { str: 'Januar', x: 148, y: 17, h: 10, w: 24 }, { str: 'next', x: 300, y: 17, h: 10, w: 20 }]); expect(l).toHaveLength(1); expect(K.lineText(l[0])).toBe('Januar 2026 next'); expect(l[0].parts).toHaveLength(3); });
   it('documents: a hit shows the lines around it; words over two lines; warnings', () => {
     const d = K.makeDoc('lv', [L(700, [60, 'BBQ Sauce', 11], [180, 'Brand', 11], [300, 'Sweet, only if produced in', 11]), L(687, [300, 'Holland', 11]), L(600, [60, 'WARNING! Cheese snack is not kosher!', 11]), L(500, [60, 'Tea .......... 5', 11])]);
     expect(K.searchDoc(d, ['brand', 'sauce'])[0].lines).toContain('Holland'); expect(K.searchDoc(d, ['brand', 'holland'])).toHaveLength(1); expect(K.searchDoc(d, ['tea'])).toHaveLength(0);
@@ -71,12 +72,14 @@ describe('other lists', () => {
 });
 
 describe('search', () => {
+  it('a barcode that a remark excludes is never shown as approved', () => { const i = K.parseItaly({ prodotti: [{ id: 9, nome: 'Oil', hekhsher: '', stato: 'P', codici: ['96385074'], note: '4006381333931 ist nicht erlaubt!' }] }), [h] = K.byCode(i, '4006381333931'); expect(h.inNote).toBe(true); expect(K.summary(h)).toBe('מוזכר בהערה'); expect(K.alerts(h, sourceOf('it'), T, none, 'code')[0]).toMatchObject({ level: 'bad' }); expect(K.byCode(i, '96385074')[0].inNote).toBeUndefined(); });
   const [a, b, c] = K.parseItaly({ prodotti: [{ id: 1, sezione: 'x', marca: 'Brand', nome: 'Dark', hekhsher: '', stato: 'L' }, { id: 2, sezione: 'x', marca: 'Brand', nome: 'Dark vegan', hekhsher: '', stato: 'P' }, { id: 3, sezione: 'y', marca: 'Other', nome: 'Darkness', hekhsher: '', stato: 'P' }] });
   it('every word must start a word', () => { expect(K.searchItems([a, b, c], K.queryWords('brand dark'), T).list.map(i => i.id)).toEqual(['it:1', 'it:2']); expect(K.searchItems([a, b, c], ['ark'], T).total).toBe(0); expect(K.searchItems([a], [], T).total).toBe(0); });
   it('a similar product with another status is offered for comparison', () => expect(K.variants([a, b, c], a).map(i => i.id)).toEqual(['it:2']));
 });
 
 describe('sources', () => {
+  it('files from the native bridge: base64 (also with line breaks), or JSON that was already parsed', () => { const t = (d: unknown) => new TextDecoder().decode(nativeBytes(d)); expect(t(btoa('hello world').replace(/(.{4})/g, '$1\n'))).toBe('hello world'); expect(JSON.parse(t({ a: 'א' }))).toEqual({ a: 'א' }); expect(nativeBytes(undefined)).toHaveLength(0); });
   it('an address can be corrected only within the same site', () => { const was = 'https://www.a.example/x.pdf'; expect(safeUrl('https://a.example/y.pdf', was)).toBe('https://a.example/y.pdf'); for (const u of ['https://evil.example/y.pdf', 'http://a.example/y.pdf', 'https://u:p@a.example/', undefined, 'x']) expect(safeUrl(u, was)).toBe(was); });
   it('only open data is shipped; every other list is downloaded by the phone', () => { expect(SOURCES.filter(s => s.via === 'repo').map(s => s.id)).toEqual(['il']); expect(fs.readdirSync('public').filter(f => f.startsWith('kosher'))).toEqual(['kosher-il.json', 'kosher-meta.json']); expect(new Set(SOURCES.map(s => s.id)).size).toBe(SOURCES.length); });
   it('links are complete', () => { for (const l of [...KOSHER_LINKS, ...AGENCIES]) expect(() => new URL(l.url)).not.toThrow(); expect(new Set(KOSHER_LINKS.map(l => l.url)).size).toBe(KOSHER_LINKS.length); });

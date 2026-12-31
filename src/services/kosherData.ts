@@ -22,13 +22,18 @@ const write = async (n: string, body: BodyInit, type: string) => (await cache())
 
 export class DownloadError extends Error { }
 interface Got { bytes: Uint8Array; modified?: string; url: string }
+/** The native bridge hands files over as base64, but JSON comes already parsed, whatever was asked for. */
+export function nativeBytes(d: unknown): Uint8Array {
+  if (d && typeof d === 'object') return new TextEncoder().encode(JSON.stringify(d));
+  const bin = atob(typeof d === 'string' ? d.replace(/\s/g, '') : ''), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes;
+}
 /** On the phone the request goes out natively: the publishers' sites do not allow a web page to read them. */
 async function get(url: string, timeout = 90000): Promise<Got> {
   if (isNative()) {
     const { CapacitorHttp } = await import('@capacitor/core');
     const r = await CapacitorHttp.get({ url, responseType: 'blob', connectTimeout: 20000, readTimeout: timeout, headers: { Accept: '*/*' } }).catch(() => { throw new DownloadError('אין חיבור לאתר המקור'); });
     if (r.status !== 200) throw new DownloadError(`האתר השיב בשגיאה ${r.status}`);
-    const bin = atob(typeof r.data === 'string' ? r.data.replace(/\s/g, '') : ''), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const bytes = nativeBytes(r.data);
     const h = Object.entries(r.headers ?? {}).find(([k]) => k.toLowerCase() === 'last-modified')?.[1];
     return { bytes, modified: h as string | undefined, url: r.url || url };
   }
@@ -61,7 +66,7 @@ export async function readPdf(bytes: Uint8Array, onPage?: (n: number, of: number
   try {
     for (let n = 1; n <= d.numPages; n++) {
       const p = await d.getPage(n), t = await p.getTextContent();
-      out.push(...toLines(n, t.items.filter((i: any) => i.str).map((i: any) => ({ str: i.str, x: i.transform[4], y: i.transform[5], h: i.height || Math.abs(i.transform[3]) }))));
+      out.push(...toLines(n, t.items.filter((i: any) => i.str).map((i: any) => ({ str: i.str, x: i.transform[4], y: i.transform[5], h: i.height || Math.abs(i.transform[3]), w: i.width }))));
       p.cleanup(); onPage?.(n, d.numPages);
     }
   } finally { await task.destroy(); }
