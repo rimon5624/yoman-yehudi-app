@@ -708,7 +708,24 @@ input, textarea, select { scroll-margin-top: calc(84px + env(safe-area-inset-top
 .places-map-wrap { isolation: isolate; }
 
 /* kosher product check */
-.kosher-row { display: block; width: 100%; text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.kosher-row { display: block; width: 100%; text-align: start; }
+.kosher-main, .kosher-open { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: start; font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
+.kosher-main.row { display: flex; gap: 10px; }
+.kosher-main img, .kosher-photo { border-radius: 8px; background: #fff; }
+.kosher-photo { display: block; max-width: 100%; max-height: 240px; margin: 8px 0; }
+.kosher-open { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; overflow-wrap: anywhere; min-width: 0; }
+.kosher-open.grow { width: auto; flex: 1 1 0; }
+.kosher-row.mine { border-inline-start: 4px solid var(--ok, #2f9e6b); }
+.kosher-v-yes { border-inline-start: 4px solid var(--ok, #2f9e6b); }
+.kosher-v-no { border-inline-start: 4px solid var(--danger, #b3261e); }
+.kosher-v-ask { border-inline-start: 4px solid var(--warn, #c77a1a); }
+.kosher-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--badge); color: #fff; border: 0; border-radius: 6px; padding: 3px 9px; font: inherit; font-size: .82rem; font-weight: 700; max-width: 100%; overflow-wrap: anywhere; }
+button.kosher-badge { min-height: 36px; cursor: pointer; }
+.kosher-badge img { width: 26px; height: 26px; object-fit: contain; background: #fff; border-radius: 4px; }
+.kosher-badge.none { background: transparent; color: var(--text-2); border: 1px dashed currentColor; }
+.kosher-star { font-size: 1.35rem; flex: 0 0 auto; }
+.kosher-star.on { color: var(--warn, #c77a1a); }
+.kosher-mark-photo { display: block; width: 140px; max-height: 140px; object-fit: contain; background: #fff; border-radius: 10px; margin: 0 auto 10px; }
 .kosher-row [dir=auto] { overflow-wrap: anywhere; }
 .kosher-field { align-items: flex-start; gap: 12px; }
 .kosher-field > span:first-child { color: var(--text-2); flex: 0 0 auto; }
@@ -722,5 +739,6 @@ input, textarea, select { scroll-margin-top: calc(84px + env(safe-area-inset-top
 .kosher-cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kosher-frame { position: absolute; inset: 25% 10%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax #0006; }
 .kosher-product img { border-radius: 8px; background: #fff; }
+.kosher-product { margin-bottom: 10px; }
 .kosher-off { display: block; margin-top: 4px; }
 .kosher-country { width: auto; min-height: 36px; padding: 0 10px; }

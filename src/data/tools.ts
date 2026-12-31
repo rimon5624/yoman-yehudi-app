@@ -34,7 +34,7 @@ export function frequentTiles(use: Record<string, number>, tiles = TILES): typeo
   return tiles.filter(([to]) => (use[to] ?? 0) >= 2).sort((a, b) => (use[b[0]] ?? 0) - (use[a[0]] ?? 0)).slice(0, 4);
 }
 const KEYWORDS: Record<string, string> = {
-  '/kashrut': 'סריקה סורק קניות סופר הכשר חו״ל יבוא רשימת מוצרים חלב ישראל OU',
+  '/kashrut': 'סריקה סורק קניות רכיבים אריזה סמלים היסטוריה סופר הכשר חו״ל יבוא רשימת מוצרים חלב ישראל OU',
   '/prayers': 'ברכת המזון על הנסים יעלה ויבוא הלל טל ומטר משיב הרוח סידור', '/azkara': 'יארצייט קדיש משניות תהילים', '/tahara': 'נידה וסת',
   '/places/kosher': 'מסעדה מסעדות אוכל', '/places/synagogue': 'מניין שול', '/maaser': 'צדקה תרומה', '/trip': 'טיסה חול', '/planner': 'אורחים תפריט סעודה',
   '/converter': 'המרה תאריך עברי', '/compass': 'כיוון מזרח', '/meatmilk': 'המתנה שש שעות', '/settings': 'הגדרות', '/settings/data': 'גיבוי נעילה פרטיות',
