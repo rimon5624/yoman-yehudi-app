@@ -11,6 +11,10 @@ export const LIBRARIES: { name: string; license: string; use: string; url: strin
   { name: 'OpenStreetMap (נתונים), OpenFreeMap (אריחים)', license: 'ODbL', use: 'מאגר המקומות במכשיר והמפה', url: 'https://www.openstreetmap.org/copyright' },
   { name: 'Overture Maps (places)', license: 'CDLA-Permissive-2.0', use: 'מאגר המקומות במכשיר', url: 'https://overturemaps.org' },
   { name: 'Esri World Imagery / Street Map, OpenTopoMap', license: 'תנאי הספקים / CC-BY-SA', use: 'מפת לוויין, גיבוי ומפה טופוגרפית', url: 'https://opentopomap.org' },
+  { name: 'הרבנות הראשית לישראל, רשימת מוצרי מזון וחומרי גלם מיובאים', license: 'Other (Open), data.gov.il', use: 'בדיקת כשרות למוצר', url: 'https://data.gov.il/he/datasets/rabanot/mazon' },
+  { name: 'Open Food Facts', license: 'ODbL', use: 'זיהוי מוצר לפי ברקוד', url: 'https://world.openfoodfacts.org' },
+  { name: 'PDF.js', license: 'Apache-2.0', use: 'קריאת רשימות כשרות והצגת העמוד המקורי', url: 'https://mozilla.github.io/pdf.js/' },
+  { name: 'zxing-wasm (ZXing-C++)', license: 'MIT / Apache-2.0', use: 'קריאת ברקוד', url: 'https://github.com/Sec-ant/zxing-wasm' },
   { name: 'Preact, @preact/signals', license: 'MIT', use: 'ממשק המשתמש', url: 'https://preactjs.com' },
   { name: 'idb', license: 'ISC', use: 'מסד נתונים מקומי (IndexedDB)', url: 'https://github.com/jakearchibald/idb' },
   { name: 'Capacitor + plugins (local-notifications, haptics, share, filesystem, preferences, app)', license: 'MIT', use: 'מעטפת Android, התראות, רטט, שיתוף קבצים', url: 'https://capacitorjs.com' },
@@ -41,6 +45,7 @@ export function PrivacyPolicy() {
       <p><b>יומני המכשיר (אופציונלי, ב-APK):</b> בהרשאתך, האפליקציה קוראת וכותבת אירועים ביומנים שבחרת באמצעות ממשק היומן של Android.</p>
       <p><b>התראות:</b> מתוזמנות במכשיר עצמו. אירוע שסומן "פרטי" מוצג בהתראה ללא פרטים.</p>
       <p><b>גיבוי:</b> קובץ הגיבוי נוצר רק לבקשתך ונשמר היכן שתבחר. הוא מכיל את המידע האישי שלך – שמור אותו בזהירות.</p>
+      <p><b>בדיקת כשרות למוצר:</b> רשימות חו״ל יורדות ישירות מהאתרים של הגופים שפרסמו אותן ונשמרות רק בטלפון. החיפוש נעשה בטלפון. ברקוד נשלח ל-Open Food Facts לזיהוי המוצר, ואפשר לכבות זאת במסך הבדיקה. המצלמה משמשת רק לקריאת הברקוד, והתמונה לא נשמרת ולא נשלחת.</p>
       <p><b>קישורים חיצוניים:</b> פתיחת קישורי לימוד (ספריא, יוטיוב), ויקיפדיה, Hebcal או ניווט במפות מעבירה אותך לאתרים אלה, הכפופים למדיניות הפרטיות שלהם.</p>
       <p><b>לוגים:</b> האפליקציה אינה שולחת לוגים או נתוני שימוש. הודעות שגיאה טכניות נשמרות רק במסוף הדפדפן/המכשיר ואינן כוללות תוכן אישי.</p>
       <p><b>ילדים:</b> האפליקציה אינה אוספת מידע ואינה מיועדת לאיסוף מידע מילדים.</p>

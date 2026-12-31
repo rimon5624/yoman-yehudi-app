@@ -192,7 +192,7 @@ async function auditSheets(route, tag, ins, keyboard) {
 }
 async function goClean(route) { await js(() => { document.querySelectorAll('.backdrop').forEach(b => b.click()); }); await sleep(150); await go('/about-blank'); if (await js(() => document.body.innerText.includes('לצאת בלי לשמור?'))) { await js(() => [...document.querySelectorAll('.sheet button')].find(b => b.textContent.includes('יציאה בלי'))?.click()); await sleep(400); } await go(route); }
 
-const ROUTES = ['/', '/calendar?view=month', '/calendar?view=week', '/calendar?view=day', '/calendar?view=agenda', '/event/new', '/quick', '/task/new', '/tasks', '/special/new?kind=yahrzeit', '/special', '/zmanim', '/more', '/search', '/converter', '/learning', '/holidays', '/free', '/azkara', '/lifecycle', '/tahara', '/places', '/places/kosher', '/mourning', '/gematria', '/levana', '/challah', '/maaser', '/meatmilk', '/kaddish', '/trip', '/trash', '/planner', '/prayers', '/shabbat-share', '/import-birthdays', '/compass', '/fix-days', '/settings', '/settings/general', '/settings/jewish', '/settings/calendars', '/settings/notifications', '/settings/data', '/settings/categories', '/settings/shul', '/settings/templates', '/settings/display', '/settings/about'];
+const ROUTES = ['/', '/calendar?view=month', '/calendar?view=week', '/calendar?view=day', '/calendar?view=agenda', '/event/new', '/quick', '/task/new', '/tasks', '/special/new?kind=yahrzeit', '/special', '/zmanim', '/more', '/search', '/converter', '/learning', '/holidays', '/free', '/azkara', '/lifecycle', '/tahara', '/places', '/places/kosher', '/kashrut', '/mourning', '/gematria', '/levana', '/challah', '/maaser', '/meatmilk', '/kaddish', '/trip', '/trash', '/planner', '/prayers', '/shabbat-share', '/import-birthdays', '/compass', '/fix-days', '/settings', '/settings/general', '/settings/jewish', '/settings/calendars', '/settings/notifications', '/settings/data', '/settings/categories', '/settings/shul', '/settings/templates', '/settings/display', '/settings/about'];
 const FEW = ['/', '/calendar?view=month', '/calendar?view=week', '/event/new', '/quick', '/task/new', '/search', '/tasks', '/planner', '/zmanim', '/settings/shul', '/places/kosher'];
 const SHOTS = new Set(['/', '/calendar?view=month', '/calendar?view=week', '/event/new', '/zmanim', '/fix-days', '/places/kosher', '/settings']);
 
@@ -372,6 +372,27 @@ async function calendar() {
   }
 }
 
+/** Kosher product check on the phone itself: real downloads from the publishers' sites, reading PDFs, the camera, the original page. */
+async function kosher() {
+  log('  -- kosher product check');
+  await goClean('/kashrut'); const until = async (f, ms, ...a) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(500)) { const r = await js(f, ...a).catch(() => null); if (r) return r; } return null; };
+  T(await until(() => !!document.querySelector('[data-get-all]'), 30000), 'the screen opens with the Israeli list'); const t0 = Date.now();
+  await js(() => document.querySelector('[data-get-all]').click());
+  T(await until(() => /רשימות מעודכנות|הרשימות מעודכנות/.test(document.body.innerText), 420000), 'downloading finished'); log(`  downloads and reading took ${Math.round((Date.now() - t0) / 1000)}s`);
+  await js(() => document.querySelector('[data-open-lists]')?.click()); await sleep(1500);
+  const lists = await js(() => [...document.querySelectorAll('[data-list]')].map(e => ({ id: e.dataset.list, ok: /✓/.test(e.innerText), s: e.innerText.split('\n').filter(x => /✓|שגיאה|המבנה|חיבור|נכשל|נקראו|לא הורדה/.test(x)).join(' | ') }))); shot('kosher-lists');
+  for (const l of lists ?? []) log(`  ${l.ok ? '✓' : '-'} ${l.id}: ${l.s}`);
+  T((lists ?? []).filter(l => l.ok).length >= 7 && lists.find(l => l.id === 'ch')?.ok, 'most lists were read on the phone, the Swiss one too');
+  await goClean('/kashrut'); const type = async (v) => { await js((v) => { const e = document.querySelector('form.places-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); }, v); await sleep(2500); };
+  await type('7610008760009'); T(await until(() => !!document.querySelector('[data-hit^="ch:"]'), 8000), 'a barcode is found in the Swiss list'); T(await until(() => !!document.querySelector('[data-product]'), 15000), 'the product is identified online'); shot('kosher-code');
+  await js(() => document.querySelector('[data-hit^="ch:"]').click()); await sleep(900); shot('kosher-item'); await js(() => document.querySelector('[data-page]').click());
+  T(await until(() => !!document.querySelector('canvas[data-drawn]'), 30000), 'the original page is drawn'); await sleep(500); shot('kosher-page');
+  await goClean('/kashrut'); await type('nutella'); const n = await js(() => new Set([...document.querySelectorAll('[data-hit]')].map(e => e.dataset.hit.split(':')[0])).size); T(n >= 4, 'a name is found in several lists', String(n)); shot('kosher-name');
+  await type(''); await js(() => document.querySelector('[data-scan]').click());
+  const cam = await until(() => { const v = document.querySelector('.sheet video'); return v?.videoWidth ? 'on' : /לא נפתחה|אין הרשאה/.test(document.querySelector('.sheet')?.innerText ?? '') ? 'off' : null; }, 30000); await sleep(1500); shot('kosher-camera'); T(cam === 'on', 'the camera opens inside the app', String(cam));
+  T(await js(() => fetch('assets/' + performance.getEntriesByType('resource').map(r => r.name).find(x => /zxing_reader.*wasm/.test(x))?.split('/').pop()).then(r => r.ok)), 'the barcode reader is loaded from the phone'); await goClean('/');
+}
+
 // ---- run ----
 try {
   sh('settings put secure show_ime_with_hard_keyboard 1');
@@ -380,8 +401,9 @@ try {
   log(adb('install', '-r', '-g', APK).toString().trim());
   sh('logcat -c'); await launch(); await sleep(1000); shot('first-run');
   await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click()); await sleep(800);
-  if (PART !== 'ui') await calendar().catch(e => { bad('calendar run stopped: ' + e.message.split('\n')[0]); shot('cal-stop'); });
-  if (PART !== 'calendar') await ui();
+  if (PART !== 'ui' && PART !== 'kosher') await calendar().catch(e => { bad('calendar run stopped: ' + e.message.split('\n')[0]); shot('cal-stop'); });
+  if (PART === 'all' || PART === 'kosher') await kosher().catch(e => { bad('kosher run stopped: ' + e.message.split('\n')[0]); shot('kosher-stop'); });
+  if (PART !== 'calendar' && PART !== 'kosher') await ui();
   const crash = sh('logcat -d -b crash'); if (crash.includes(PKG)) { bad('the app crashed'); writeFileSync(`${OUT}/crash.txt`, crash); }
   writeFileSync(`${OUT}/warnings.txt`, sh('logcat -d -s CalendarWriter:* CalendarProvider2:* Capacitor/Console:E'));
 } catch (e) { bad('run stopped: ' + e.stack); shot('stop'); }
