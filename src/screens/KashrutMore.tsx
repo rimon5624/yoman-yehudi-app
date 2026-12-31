@@ -211,7 +211,7 @@ export function IngredientsSheet({ open, initial, onClose }: { open: boolean; in
       <div class="row wrap" style={{ marginBottom: 10 }}><label class={`btn ${prog != null ? 'disabled' : ''}`}>צילום<input type="file" accept="image/*" capture="environment" hidden disabled={prog != null} onChange={read} /></label><label class={`btn secondary ${prog != null ? 'disabled' : ''}`}>מתמונה<input type="file" accept="image/*" data-ocr hidden disabled={prog != null} onChange={read} /></label></div>
       {prog != null && <div class="banner info" data-ocr-progress>קורא את הטקסט… {Math.round(prog * 100)}%</div>}
       {err && <div class="banner">{err}</div>}
-      {conf != null && <div class={`banner ${conf < 70 ? 'danger' : 'info'}`} data-ocr-conf={Math.round(conf)}>{conf < 70 ? 'הקריאה חלשה וכנראה חסרות בה מילים. כדאי לצלם שוב מקרוב.' : 'הטקסט נקרא מהתמונה. להשוות אותו לאריזה ולתקן טעויות.'}</div>}
+      {conf != null && <div class={`banner ${conf < 75 ? 'danger' : 'info'}`} data-ocr-conf={Math.round(conf)}>{conf < 75 ? 'הקריאה חלשה וכנראה חסרות בה מילים. כדאי לצלם שוב מקרוב.' : 'הטקסט נקרא מהתמונה, אבל גם בקריאה טובה מילה יכולה להישמט. להשוות לאריזה ולתקן.'}</div>}
       <textarea class="input" rows={6} dir="auto" value={t} placeholder="הרכיבים יופיעו כאן" aria-label="רשימת הרכיבים" data-ingredients onInput={e => setT((e.target as HTMLTextAreaElement).value)} />
       {t && <button class="btn ghost small" onClick={() => { setT(''); setConf(null); }}>ניקוי</button>}
       <Findings text={t} />
