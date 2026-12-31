@@ -1,0 +1,39 @@
+name: Kosher products (Chief Rabbinate open data)
+
+# Rebuilds public/kosher-il.json weekly and commits it. No new version of the app: it downloads the changed file itself.
+# The other countries' lists are not stored here: each phone downloads them from the publisher's own site.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 3 * * 5'
+  push:
+    branches: [check]
+    paths: ['scripts/kosher/**', '.github/workflows/kosher-data.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/kosher/israel.mjs
+        env: { RAW: raw.json }
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with: { name: kosher-il, path: "raw.json\npublic/kosher-*.json", retention-days: 1 }
+      - name: Commit (the app picks it up by itself)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          rm -f raw.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/kosher-il.json public/kosher-meta.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Kosher products: weekly refresh of the Chief Rabbinate's list"
+          git pull --rebase
+          git push
