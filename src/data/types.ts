@@ -248,6 +248,8 @@ export interface Settings {
   placeMarks: import('../services/placeMarks').PlaceMark[];
   placeSearches: import('../services/placeMarks').RecentSearch[];
   places: { osm: boolean; overture: boolean; live: boolean; google: boolean; fsq: boolean; googleKey: string; fsqKey: string; mapStyle: 'streets' | 'osm' | 'satellite' | 'hybrid' | 'topo'; mapLang: 'he' | 'en' | 'local' };
+  /** Kosher product check: what suits the user, and whether to ask Open Food Facts what a barcode is */
+  kashrut: { chalavYisrael: boolean; pesach: boolean; noKitniyot: boolean; identify: boolean };
   zmanim: ZmanimSettings;
   nusach: 'ashkenaz' | 'sephard' | 'edot';
   showParsha: boolean;

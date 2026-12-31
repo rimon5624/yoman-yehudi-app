@@ -12,7 +12,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto', textScale: 1, density: 'comfortable', weekStart: 0, dateDisplay: 'hebFirst', dateFormat: 'dmy',
   timeZoneMode: 'place', placeId: 'jerusalem', customPlaces: [], favoritePlaceIds: ['jerusalem'], homePlaceId: '', workPlaceId: '', travelPlaceId: '',
-  autoGps: false, meatMilk: { hours: 6, dairyMins: 0, startedAt: null, kind: 'meat' }, kaddish: null, memberFilter: '', family: [], trips: [], planners: {}, placeMarks: [], placeSearches: [], places: { osm: true, overture: true, live: false, google: false, fsq: false, googleKey: '', fsqKey: '', mapStyle: 'streets', mapLang: 'he' }, zmanim: { ...DEFAULT_ZMANIM_SETTINGS }, nusach: 'ashkenaz', showParsha: true, showHaftara: true, showModernHolidays: true,
+  autoGps: false, meatMilk: { hours: 6, dairyMins: 0, startedAt: null, kind: 'meat' }, kaddish: null, memberFilter: '', family: [], trips: [], planners: {}, placeMarks: [], placeSearches: [], places: { osm: true, overture: true, live: false, google: false, fsq: false, googleKey: '', fsqKey: '', mapStyle: 'streets', mapLang: 'he' }, kashrut: { chalavYisrael: false, pesach: false, noKitniyot: false, identify: true }, zmanim: { ...DEFAULT_ZMANIM_SETTINGS }, nusach: 'ashkenaz', showParsha: true, showHaftara: true, showModernHolidays: true,
   defaultYahrzeitAdarRule: 'adar1',
   layers: { events: true, tasks: true, holidays: true, shabbat: true, birthdays: true, yahrzeits: true, learning: false, synced: true, roshchodesh: true, modern: true, omer: true, heatmap: false, shabbatRow: true },
   home: [

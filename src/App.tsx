@@ -29,6 +29,7 @@ const FreeScreen = lazyScreen<any>(() => import('./screens/Free'), 'FreeScreen')
 const AzkaraScreen = lazyScreen<any>(() => import('./screens/Azkara'), 'AzkaraScreen');
 const LifecycleScreen = lazyScreen<any>(() => import('./screens/Lifecycle'), 'LifecycleScreen');
 const TaharaScreen = lazyScreen<any>(() => import('./screens/Tahara'), 'TaharaScreen');
+const KashrutScreen = lazyScreen<any>(() => import('./screens/Kashrut'), 'KashrutScreen');
 const PlacesScreen = lazyScreen<any>(() => import('./screens/Places'), 'PlacesScreen');
 const ConverterScreen = lazyScreen<any>(() => import('./screens/Converter'), 'ConverterScreen');
 const LearningScreen = lazyScreen<any>(() => import('./screens/Learning'), 'LearningScreen');
@@ -191,6 +192,7 @@ export function App() {
     case 'azkara': screen = <AzkaraScreen key={r} id={parts[1]} />; break;
     case 'lifecycle': screen = <LifecycleScreen key={r} />; break;
     case 'tahara': screen = <TaharaScreen />; break;
+    case 'kashrut': screen = <KashrutScreen />; break;
     case 'places': screen = <PlacesScreen key={r} kind={parts[1]} />; break;
     case 'mourning': screen = <MourningScreen />; break;
     case 'gematria': screen = <GematriaScreen />; break;
