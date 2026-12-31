@@ -112,9 +112,9 @@ export function KashrutScreen() {
       </form>
       {!lists && <Card><Empty>טוען את הרשימות…</Empty></Card>}
 
-      {lists && missing.length > 0 && res && !working && <button class="linklike small" style={{ display: 'block', margin: '0 0 10px' }} onClick={() => setSheet('lists')}>{`${missing.length} רשימות של חו״ל עוד לא בטלפון`}</button>}
+      {lists && missing.length > 0 && res && !working && <button class="linklike small" style={{ display: 'block', margin: '0 0 10px' }} onClick={() => setSheet('lists')}>{missing.length === 1 ? 'רשימה אחת של חו״ל עוד לא בטלפון' : `${missing.length} רשימות של חו״ל עוד לא בטלפון`}</button>}
       {lists && missing.length > 0 && (!res || working) && <div class="banner info" data-missing><div class="grow">
-        <b>{missing.length === SOURCES.length - 1 ? 'כרגע יש בטלפון רק מוצרים שאושרו ליבוא לישראל.' : `עוד ${missing.length} רשימות לא הורדו.`}</b>
+        <b>{missing.length === SOURCES.length - 1 ? 'כרגע יש בטלפון רק מוצרים שאושרו ליבוא לישראל.' : missing.length === 1 ? 'רשימה אחת לא הורדה.' : `עוד ${missing.length} רשימות לא הורדו.`}</b>
         <div class="small">רשימות חו״ל יורדות מהאתר של כל גוף ישירות לטלפון שלך, {fmtMB(missing.reduce((n, s) => n + s.mb, 0))} בסך הכול. אחר כך הן עובדות גם בלי רשת.</div>
         <div class="row wrap" style={{ marginTop: 8 }}><button class="btn small" disabled={working} data-get-all onClick={() => load(missing.map(s => s.id))}>{working ? Object.entries(busy).filter(([, v]) => v).map(([k, v]) => `${sourceOf(k).country}: ${v}`)[0] : 'הורדת הכול'}</button>
           <button class="btn ghost small" onClick={() => setSheet('lists')}>בחירה</button></div></div></div>}
