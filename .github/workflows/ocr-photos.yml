@@ -1,0 +1,21 @@
+name: Text recognition on real photos
+on:
+  workflow_dispatch:
+  push: { branches: [check], paths: ['scripts/ocr-photos.mjs', '.github/workflows/ocr-photos.yml'] }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: |
+          npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          sleep 4; CHROME=/usr/bin/google-chrome node scripts/ocr-photos.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ocr-in, path: ocr-in, retention-days: 1 }

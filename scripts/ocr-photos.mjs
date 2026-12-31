@@ -1,0 +1,17 @@
+// Reads real photos of ingredient lists (Open Food Facts, volunteers) with the app's own text recognition, and compares what is
+// marked with what is marked in the text typed on the site. Usage: preview on 4173, node scripts/ocr-photos.mjs
+import puppeteer from 'puppeteer-core'; import fs from 'node:fs';
+const codes = ['3017620422003', '7622210449283', '5000159461122', '8076809513753', '3175680011480', '5449000000996', '3046920022651', '7613034626844', '4001686301555', '5000112546415', '7300400481588', '8000500310427', '3168930010265', '5053990156009', '4008400404127', '7290000066318', '7290000072623', '7290112494412', '7290106728646', '7290000120256', '7290004131074', '7290000176093', '8712100325953', '5010029000023', '3228857000166', '4000417025005', '7622300441937', '8001505005707'];
+const UA = { headers: { 'User-Agent': 'YomanYehudi-test/1.0 (github.com/rimon5624/yoman-yehudi-app)' } }, sleep = ms => new Promise(r => setTimeout(r, ms)); fs.mkdirSync('ocr-in', { recursive: true });
+const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox'] }), p = await b.newPage(); await p.goto('http://localhost:4173/'); await sleep(1500);
+await p.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('התחלה'))?.click()); await p.evaluate(() => { location.hash = '/kashrut'; }); await p.waitForSelector('[data-open-food]'); await p.click('[data-open-food]'); await sleep(500);
+const put = async t => { await p.$eval('[data-ingredients]', (e, t) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, t); e.dispatchEvent(new Event('input', { bubbles: true })); }, t); await sleep(250); }, marks = () => p.$$eval('[data-finding]', a => a.map(e => e.dataset.finding));
+let want = 0, got = 0, extra = 0, n = 0;
+for (const c of codes) try {
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${c}.json?fields=code,ingredients_text,image_ingredients_url`, UA); if (!r.ok) { console.log(c, r.status); await sleep(1500); continue; } const d = (await r.json()).product;
+  if (!d?.image_ingredients_url || !d.ingredients_text) { console.log(c, 'no photo or text'); continue; } const im = await fetch(d.image_ingredients_url.replace(/\.400\.jpg$/, '.full.jpg'), UA); if (!im.ok) { console.log(c, 'image', im.status); continue; } fs.writeFileSync(`ocr-in/${c}.jpg`, Buffer.from(await im.arrayBuffer()));
+  await put(d.ingredients_text); const site = await marks(); await put(''); const t = Date.now(); await (await p.$('[data-ocr]')).uploadFile(`ocr-in/${c}.jpg`); await sleep(400); await p.waitForFunction(() => !document.querySelector('[data-ocr-progress]'), { timeout: 90000 });
+  const conf = await p.$eval('[data-ocr-conf]', e => e.dataset.ocrConf).catch(() => '-'), read = conf === '-' ? [] : await marks(), miss = site.filter(x => !read.includes(x)), more = read.filter(x => !site.includes(x)); n++; want += site.length; got += site.length - miss.length; extra += more.length;
+  console.log(`${c} ${d.image_ingredients_url.split('ingredients_')[1]?.slice(0, 2)} conf ${conf} ${Date.now() - t}ms | found ${site.length - miss.length}/${site.length} | missed ${miss} | extra ${more}`); await sleep(700);
+} catch (e) { console.log(c, e.message.split('\n')[0]); }
+console.log(`photos ${n}: ${got} of ${want} marks, ${extra} extra`); await b.close();
