@@ -185,24 +185,24 @@ export function BatchSheet({ open, lists, onClose, onCheck }: { open: boolean; l
 // ---- ingredients
 
 const LEVEL: Record<Finding['level'], [string, string]> = { no: ['לא כשר בלי השגחה', 'danger'], ask: ['צריך בירור', ''], milk: ['חלבי', 'info'], pesach: ['לפסח', 'info'] };
-export function Findings({ text }: { text: string }) {
-  const a = useMemo(() => analyse(text, { pesach: settings.value.kashrut.pesach }), [text, settings.value.kashrut.pesach]);
+export function Findings({ text, others = [] }: { text: string; /** other readings of the same picture: what only they show is marked as such */ others?: string[] }) {
+  const a = useMemo(() => { const opt = { pesach: settings.value.kashrut.pesach }, m = analyse(text, opt).map(f => ({ ...f, second: false })); for (const o of others) for (const f of analyse(o, opt)) if (!m.some(x => x.key === f.key)) m.push({ ...f, second: true }); return m; }, [text, others, settings.value.kashrut.pesach]);
   if (!text.trim()) return null;
   return (
     <div data-findings={a.length}>
-      {(['no', 'ask', 'milk', 'pesach'] as const).map(l => { const f = a.filter(x => x.level === l); return f.length ? <div key={l}><div class="section-title">{LEVEL[l][0]}</div>{f.map(x => <div class={`banner ${LEVEL[l][1]}`} data-finding={x.key} key={x.key}><div><b>{x.label}</b>{x.trace ? ' (בשורת "עלול להכיל")' : ''}. {x.why}.<div class="small">כתוב: <span dir="auto">{x.found}</span>{x.src ? ` · ${x.src}` : ''}</div></div></div>)}</div> : null; })}
+      {(['no', 'ask', 'milk', 'pesach'] as const).map(l => { const f = a.filter(x => x.level === l); return f.length ? <div key={l}><div class="section-title">{LEVEL[l][0]}</div>{f.map(x => <div class={`banner ${LEVEL[l][1]}`} data-finding={x.key} key={x.key}><div><b>{x.label}</b>{x.trace ? ' (בשורת "עלול להכיל")' : ''}. {x.why}.<div class="small">כתוב: <span dir="auto">{x.found}</span>{x.second ? ' · זוהה בקריאה נוספת של התמונה ולא מופיע בטקסט למעלה. לבדוק על האריזה' : ''}{x.src ? ` · ${x.src}` : ''}</div></div></div>)}</div> : null; })}
       {!a.length && <div class="banner" data-none>לא זיהיתי מילה מהרשימה שלנו. זה לא אומר שהמוצר כשר: ייתכן שהצילום לא נקרא היטב, ורכיב תקין יכול להיות מיוצר בציוד לא כשר.</div>}
       <p class="faint small">זה סימון של מילים, לא פסיקה. מוצר בהשגחה יכול להכיל רכיב כזה ממקור כשר. מספרי E לפי הטבלאות של רבנות פראג והלסינקי. שאר המילים הן כללי זהירות כלליים שלנו.</p>
     </div>
   );
 }
 export function IngredientsSheet({ open, initial, onClose }: { open: boolean; initial?: string; onClose: () => void }) {
-  const [t, setT] = useKept('kashrut:ingredients', ''), [prog, setProg] = useState<number | null>(null), [conf, setConf] = useState<number | null>(null), [err, setErr] = useState(''), gen = useRef(0);
-  useEffect(() => { if (open && initial) { setT(initial); setConf(null); } }, [open, initial]);
+  const [t, setT] = useKept('kashrut:ingredients', ''), [prog, setProg] = useState<number | null>(null), [conf, setConf] = useState<number | null>(null), [err, setErr] = useState(''), [others, setOthers] = useState<string[]>([]), gen = useRef(0);
+  useEffect(() => { if (open && initial) { setT(initial); setConf(null); setOthers([]); } }, [open, initial]);
   useEffect(() => { if (!open) { gen.current++; setProg(null); import('../services/ocr').then(m => m.stopOcr()); } }, [open]);
   const read = async (e: Event) => {
-    const i = e.target as HTMLInputElement, f = i.files?.[0]; i.value = ''; if (!f) return; const g = ++gen.current; setErr(''); setProg(0); setConf(null);
-    try { const { readText } = await import('../services/ocr'), r = await readText(f, p => g === gen.current && setProg(p)); if (g !== gen.current) return; if (r.text.length < 5) setErr('לא נקרא טקסט מהתמונה. כדאי לצלם קרוב, ישר ובאור טוב.'); else { setT(r.text); setConf(r.confidence); } }
+    const i = e.target as HTMLInputElement, f = i.files?.[0]; i.value = ''; if (!f) return; const g = ++gen.current; setErr(''); setProg(0); setConf(null); setOthers([]);
+    try { const { readText } = await import('../services/ocr'), r = await readText(f, p => g === gen.current && setProg(p)); if (g !== gen.current) return; if (r.text.length < 5) setErr('לא נקרא טקסט מהתמונה. כדאי לצלם קרוב, ישר ובאור טוב.'); else { setT(r.text); setConf(r.confidence); setOthers(r.others); } }
     catch { if (g === gen.current) setErr('קריאת הטקסט נכשלה. אפשר להקליד או להדביק את הרכיבים.'); } finally { if (g === gen.current) setProg(null); }
   };
   return (
@@ -213,8 +213,8 @@ export function IngredientsSheet({ open, initial, onClose }: { open: boolean; in
       {err && <div class="banner">{err}</div>}
       {conf != null && <div class={`banner ${conf < 75 ? 'danger' : 'info'}`} data-ocr-conf={Math.round(conf)}>{conf < 75 ? 'הקריאה חלשה וכנראה חסרות בה מילים. כדאי לצלם שוב מקרוב.' : 'הטקסט נקרא מהתמונה, אבל גם בקריאה טובה מילה יכולה להישמט. להשוות לאריזה ולתקן.'}</div>}
       <textarea class="input" rows={6} dir="auto" value={t} placeholder="הרכיבים יופיעו כאן" aria-label="רשימת הרכיבים" data-ingredients onInput={e => setT((e.target as HTMLTextAreaElement).value)} />
-      {t && <button class="btn ghost small" onClick={() => { setT(''); setConf(null); }}>ניקוי</button>}
-      <Findings text={t} />
+      {t && <button class="btn ghost small" onClick={() => { setT(''); setConf(null); setOthers([]); }}>ניקוי</button>}
+      <Findings text={t} others={others} />
     </Sheet>
   );
 }

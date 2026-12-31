@@ -23,18 +23,19 @@ async function prepare(f: Blob, plain = false): Promise<HTMLCanvasElement> {
 }
 let now = 'heb+eng';
 const lang = async (w: any, l: string) => { if (now !== l) { await w.reinitialize(l); now = l; } };
-export async function readText(f: Blob, onProgress?: (p: number) => void): Promise<{ text: string; confidence: number }> {
-  let pass = 0; report = p => onProgress?.(Math.min(0.99, pass ? 0.5 + (pass - 1 + p) / 8 : p / 2)); const [w, c] = await Promise.all([start(), prepare(f)]);
-  const read = async (x: HTMLCanvasElement) => { const r = await w.recognize(x, { rotateAuto: true }); pass++; return { text: String(r.data.text).replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\n{2,}/g, '\n').trim(), confidence: r.data.confidence as number }; };
+export async function readText(f: Blob, onProgress?: (p: number) => void): Promise<{ text: string; confidence: number; /** what the other readings of a weak picture gave */ others: string[] }> {
+  let pass = 0; const all: string[] = []; report = p => onProgress?.(Math.min(0.99, pass ? 0.5 + (pass - 1 + p) / 8 : p / 2)); const [w, c] = await Promise.all([start(), prepare(f)]);
+  const read = async (x: HTMLCanvasElement) => { const r = await w.recognize(x, { rotateAuto: true }); pass++; const text = String(r.data.text).replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\n{2,}/g, '\n').trim(); all.push(text); return { text, confidence: r.data.confidence as number }; };
+  const done = (b: { text: string; confidence: number }) => ({ ...b, others: all.filter(t => t !== b.text) });
   // a label without Hebrew is read again as Latin letters alone; one that still reads badly, without the cleaning and lying on its side
   const good = (r: { text: string; confidence: number }) => r.confidence * Math.min(1, r.text.length / 60);
   try {
-    const t0 = Date.now(); await lang(w, 'heb+eng'); let best = await read(c); if (good(best) >= 88) return best;
+    const t0 = Date.now(); await lang(w, 'heb+eng'); let best = await read(c); if (good(best) >= 88) return done(best);
     const he = (best.text.match(/[א-ת]/g) ?? []).length, la = (best.text.match(/[a-z]/gi) ?? []).length;
     if (la > he * 2) { await lang(w, 'eng'); const r = await read(c); if (good(r) > good(best) - 5) best = r; }
-    if (good(best) >= WEAK) return best;
+    if (good(best) >= WEAK) return done(best);
     for (const make of [() => prepare(f, true), async () => turn(c, 1), async () => turn(c, -1)]) { if (Date.now() - t0 > 20000) break; const r = await read(await make()); if (good(r) > good(best) + 3) best = r; if (good(best) >= WEAK) break; }
-    return best;
+    return done(best);
   } finally { report = null; }
 }
 function turn(c: HTMLCanvasElement, way: 1 | -1): HTMLCanvasElement { const o = document.createElement('canvas'); o.width = c.height; o.height = c.width; const g = o.getContext('2d')!; g.translate(o.width / 2, o.height / 2); g.rotate(way * Math.PI / 2); g.drawImage(c, -c.width / 2, -c.height / 2); return o; }
