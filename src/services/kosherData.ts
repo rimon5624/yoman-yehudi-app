@@ -180,13 +180,13 @@ export async function dueLists(have: SrcId[]): Promise<SrcId[]> {
 
 // ---- what is this barcode (Open Food Facts: volunteers' data, ODbL)
 
-export interface ProductId { code: string; name: string; brand: string; pack?: string; countries: string[]; ingredients?: string; milk: boolean; kosherTag: boolean; image?: string }
+export interface ProductId { code: string; name: string; brand: string; pack?: string; countries: string[]; ingredients?: string; milk: boolean; kosherTag: boolean; image?: string; categories?: string[] }
 export async function identify(code: string): Promise<ProductId | null | 'offline'> {
   try {
-    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_en,brands,quantity,countries_tags,ingredients_text,allergens_tags,labels_tags,image_front_small_url`, { signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_en,brands,quantity,countries_tags,ingredients_text,allergens_tags,labels_tags,categories_tags,image_front_small_url`, { signal: AbortSignal.timeout(15000) });
     if (r.status === 404) return null; if (!r.ok) return 'offline'; const j = await r.json(), p = j.product; if (!p || j.status === 0) return null;
     const name = String(p.product_name || p.product_name_en || ''), brand = String(p.brands ?? '').split(',')[0].trim(); if (!name && !brand) return null;
     return { code, name, brand, pack: p.quantity || undefined, countries: (p.countries_tags ?? []).map((c: string) => c.replace(/^\w\w:/, '').replace(/-/g, ' ')), ingredients: p.ingredients_text || undefined,
-      milk: (p.allergens_tags ?? []).includes('en:milk'), kosherTag: (p.labels_tags ?? []).some((l: string) => /kosher|kasher|cacher|koscher/i.test(l)), image: /^https:\/\/images\.openfoodfacts\.org\//.test(p.image_front_small_url ?? '') ? p.image_front_small_url : undefined };
+      categories: (p.categories_tags ?? []).map(String), milk: (p.allergens_tags ?? []).includes('en:milk'), kosherTag: (p.labels_tags ?? []).some((l: string) => /kosher|kasher|cacher|koscher/i.test(l)), image: /^https:\/\/images\.openfoodfacts\.org\//.test(p.image_front_small_url ?? '') ? p.image_front_small_url : undefined };
   } catch { return 'offline'; }
 }

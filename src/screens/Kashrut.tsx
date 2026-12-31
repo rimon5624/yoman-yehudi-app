@@ -7,9 +7,10 @@ import { Icon } from '../ui/icons';
 import { useKept } from '../ui/kept';
 import { shareText } from '../services/share';
 import { dayKey } from '../engine/hebrew';
-import { alerts, byCode, checkDigitOk, disagreements, expired, findCodeInDoc, fmtDay, fold, isBarcode, queryWords, searchDoc, searchItems, summary, variants, type Alert, type Item } from '../engine/kosherLists';
+import { alerts, byCode, checkDigitOk, disagreements, expired, findCodeInDoc, fmtDay, fold, isBarcode, lineText, queryWords, searchDoc, searchItems, summary, toLines, variants, type Alert, type Item } from '../engine/kosherLists';
 import { KIND_LABEL, SOURCES, sourceOf, type SrcId } from '../engine/kosherSources';
 import { AGENCIES, KOSHER_LINKS, LETTERS, LINK_KIND } from '../engine/kosherLinks';
+import { findKinds, KINDS, kindOf, RULE_EDITION, RULE_EXTRA, splitVerdict, stopWord, type Kind, type Rule } from '../engine/kosherRules';
 import { DownloadError, dueLists, fetchList, identify, loadAll, pdfBytes, pdfjs, removeList, type Loaded, type ProductId } from '../services/kosherData';
 
 type Lists = Partial<Record<SrcId, Loaded>>;
@@ -38,6 +39,7 @@ export function KashrutScreen() {
   const [errs, setErrs] = useState<Partial<Record<SrcId, string>>>({});
   const [product, setProduct] = useKept<{ code: string; p: ProductId | null | 'offline' | 'loading' } | null>('kashrut:product', null);
   const [shown, setShown] = useState(40);
+  const [picked, setPicked] = useKept<{ q: string; id: string } | null>('kashrut:kindRule', null);
   const alive = useRef(true);
 
   const load = async (ids: SrcId[], quiet = false, force = false) => {
@@ -101,7 +103,17 @@ export function KashrutScreen() {
   }, [info, lists, res]);
 
   const missing = SOURCES.filter(s => lists && !lists[s.id]), working = Object.values(busy).some(Boolean), countries = [...new Set(loaded.map(s => s.country))], kinds = [...new Set(loaded.map(s => s.kind))];
+  const productText = info ? [info.brand, info.name, info.ingredients].filter(Boolean).join(' ') : code ? '' : q;
+  const chosen = picked?.q === q ? kindOf(picked.id) : undefined;
+  const rules = !res ? [] : chosen ? [chosen] : code ? info ? findKinds(info.name, info) : [] : findKinds(q);
+  const exact = !!code && !!res?.list.length;
   const clash = code && res ? disagreements(res.list.map(h => h.i)) : [];
+  const ruleBlock = <div class="grid" style={{ margin: '12px 0' }}>
+    {rules.map(k => <RuleCard key={k.id} k={k} text={productText} lists={lists!} named={exact} folded={!!res?.list.length} />)}
+    {(!!code || !res?.list.length) && <Card title={rules.length ? 'זה סוג אחר?' : 'מה סוג המוצר?'}>
+      {!rules.length && <p class="faint small" style={{ marginTop: 0 }}>לסוגים רבים הרשימות כותבות כלל, ולא שם של כל מוצר.</p>}
+      <select class="input" aria-label="סוג המוצר" data-kind value={chosen?.id ?? ''} onChange={e => { const id = (e.target as HTMLSelectElement).value; setPicked(id ? { q, id } : null); }}><option value="">בחירת סוג</option>{KINDS.map(k => <option value={k.id}>{k.label}</option>)}</select></Card>}
+  </div>;
   return (
     <div class="screen">
       <TopBar title="בדיקת כשרות למוצר" sub="מה כתוב ברשימות הרשמיות" backTo={true} />
@@ -130,14 +142,16 @@ export function KashrutScreen() {
 
       {res && <>
         <div class="section-title" data-count>{res.list.length ? code ? 'הברקוד מופיע ברשימות' : `${res.total} רשומות` : code ? 'הברקוד לא מופיע ברשימות שבטלפון' : 'לא נמצא ברשימות שבטלפון'}</div>
-        {!res.list.length && <Card><Empty>לא נמצא אין פירושו לא כשר. {res.hidden ? `${res.hidden} תעודות שפגו מוסתרות. ` : ''}כדאי לחפש סמל כשרות על האריזה, לנסות מילה אחת מהשם, או לבדוק באתרים הרשמיים.</Empty>
+        {!res.list.length && <Card><Empty>לא נמצא אין פירושו לא כשר. {res.hidden ? `${res.hidden} תעודות שפגו מוסתרות. ` : ''}כדאי לחפש סמל כשרות על האריזה, לנסות מילה אחת מהשם, לבדוק את הכלל לסוג המוצר, או לפנות לאתרים הרשמיים.</Empty>
           <div class="row wrap" style={{ justifyContent: 'center' }}><button class="btn secondary small" onClick={() => setSheet('links')}>אתרים רשמיים לפי מדינה</button></div></Card>}
+        {!exact && ruleBlock}
         <div class="grid">{res.list.slice(0, shown).map(h => <Row key={h.i.id} h={h} lists={lists!} product={info} onOpen={() => setOpen(h)} />)}</div>
         {res.list.length > shown && <button class="btn secondary block" onClick={() => setShown(n => n + 60)}>עוד תוצאות</button>}
         {similar && <><div class="section-title">שם דומה, לא אותו ברקוד</div>
           <p class="faint small" style={{ marginTop: 0 }}>חיפוש לפי "{similar.words}". מוצר דומה יכול להיות בעל מעמד אחר.</p>
           <div class="grid" data-similar>{similar.list.map(h => <Row key={h.i.id} h={h} lists={lists!} onOpen={() => setOpen(h)} />)}</div></>}
-        {(code || res.list.length > 0) && <div class="row wrap" style={{ marginTop: 10 }}><button class="btn ghost small" onClick={() => setSheet('links')}>חיפוש באתרים נוספים</button><button class="btn ghost small" data-claude onClick={() => askClaude(info, code || q, res.list.slice(0, 6), lists!)}>שאלה מוכנה ל-Claude</button></div>}
+        {exact && rules.length > 0 && ruleBlock}
+        {(code || res.list.length > 0) && <div class="row wrap" style={{ marginTop: 10 }}><button class="btn ghost small" onClick={() => setSheet('links')}>חיפוש באתרים נוספים</button><button class="btn ghost small" data-claude onClick={() => askClaude(info, code || q, res.list.slice(0, 6), lists!, rules)}>שאלה מוכנה ל-Claude</button></div>}
       </>}
 
       {!res && lists && <>
@@ -186,6 +200,33 @@ function Row({ h, lists, product, onOpen }: { h: Hit; lists: Lists; product?: Pr
       <div class="row wrap poi-src"><span class="tag">{s.country}</span>{i.cert && <span class="tag" dir="auto">{i.cert}</span>}{h.match === 'code' && <span class="tag ok">ברקוד זהה</span>}</div>
       {bad && <div class="poi-suspect">⚠️ {bad.text}</div>}
     </button>
+  );
+}
+
+/** What the lists say about the kind of product. Always under a notice that the product itself was not checked. */
+function RuleCard({ k, text, lists, named, folded }: { k: Kind; text: string; lists: Lists; named: boolean; /** there are records too: the rules open on a tap */ folded: boolean }) {
+  const [page, setPage] = useState<Rule | null>(null), stop = stopWord(k, text), pr = prefsOf();
+  const where = (r: Rule) => r.s === 'klbd' || r.s === 'stark' ? RULE_EXTRA[r.s] : { org: sourceOf(r.s).org, country: sourceOf(r.s).country, url: sourceOf(r.s).page };
+  const stale = (r: Rule) => { const now = lists[r.s as SrcId]?.info.edition; const y = /20\d\d/; return !!now && !!RULE_EDITION[r.s] && y.exec(now)?.[0] !== y.exec(RULE_EDITION[r.s]!)?.[0]; };
+  return (
+    <Card title={`הכלל לסוג המוצר: ${k.label}`} class="kosher-rule">
+      <div data-rule={k.id}>
+        <div class="banner" data-rule-notice><div>⚠️ <b>לפי כלל, לא לפי המוצר עצמו.</b> {named ? 'הכלל מובא רק כהשלמה למה שכתוב על המוצר.' : folded ? 'למוצר שמופיע בשמו בתוצאות למטה, הרישום שלו הוא הקובע. מוצר שלא מופיע לא נבדק.' : 'המוצר לא נמצא בשמו ברשימות שבטלפון, ולכן אין כאן אישור עליו.'} הכלל חל רק אם כל התנאים מתקיימים על האריזה.</div></div>
+        {stop && <div class="banner danger" data-rule-stop>במוצר מופיע "{stop}", ולכן ייתכן שהכלל המתיר לא חל עליו. לקרוא את התנאים.</div>}
+        {k.note && <div class="small" style={{ marginBottom: 8 }}>{k.note}</div>}
+        {k.stopText && <div class="small" style={{ marginBottom: 8 }}><b>מה לחפש על האריזה:</b> {k.stopText}.</div>}
+        {splitVerdict(k) && <div class="small" style={{ marginBottom: 8 }}><b>הגופים לא אומרים אותו דבר.</b></div>}
+        <details open={!folded}><summary>מה כותב כל גוף ({k.rules.length})</summary><div class="list">{k.rules.map(r => { const w = where(r), pdf = !!r.p && !!lists[r.s as SrcId]?.info.pdfs.includes(`${r.s}.pdf`); return (
+          <div class="item"><div class="grow"><div class="row wrap poi-src"><span class={`tag ${r.v === 'free' ? 'ok' : ''}`}>{r.v === 'free' ? 'מותר בתנאי' : 'רק בהשגחה'}</span><span class="tag">{w.country}</span></div>
+            <div style={{ margin: '4px 0' }}>{r.t}</div>
+            <div class="s">{w.org}{RULE_EDITION[r.s] ? `, ${RULE_EDITION[r.s]}` : ''}{r.p ? `, עמוד ${r.p} בקובץ` : ''}{stale(r) ? '. בטלפון יש מהדורה אחרת, וייתכן שהכלל השתנה' : ''}</div>
+            <div class="row wrap">{pdf && <button class="btn ghost small" data-rule-page onClick={() => setPage(r)}>העמוד המקורי</button>}<a class="btn ghost small" href={w.url} target="_blank" rel="noopener">לאתר</a></div></div></div>); })}</div></details>
+        {(k.chametz || pr.pesach) && <div class={`banner ${pr.pesach ? 'danger' : 'info'}`} data-rule-pesach>{k.chametz ? 'הכללים הם לימות השנה. מוצר מסוג זה עשוי בדרך כלל מדגן, ולפסח צריך הכשר מפורש.' : 'הכללים הם לימות השנה, ולא לפסח.'}</div>}
+        {k.dairy && <div class={`banner ${pr.chalavYisrael ? 'danger' : 'info'}`}>הכללים מדברים על חלב רגיל, ולא על חלב ישראל.</div>}
+        <p class="faint small">כל כלל נכתב למוצרים שנמכרים במדינה של הרשימה. בתוצרת ישראל יש דינים נוספים, כמו תרומות ומעשרות ושביעית. הניסוח כאן הוא תמצית שלנו.</p>
+      </div>
+      {page && <PageSheet name={`${page.s}.pdf`} page={page.p!} find={page.find} title={`${where(page).country}, עמוד ${page.p}`} onClose={() => setPage(null)} />}
+    </Card>
   );
 }
 
@@ -241,8 +282,8 @@ function ItemSheet({ h, lists, product, onClose, onOpen }: { h: Hit; lists: List
 }
 
 /** The page as it was published, with the line marked. */
-function PageSheet({ name, page, y, title, onClose }: { name: string; page: number; y: number; title: string; onClose: () => void }) {
-  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), [n, setN] = useState(page), [of, setOf] = useState(0), [zoom, setZoom] = useState(1), [err, setErr] = useState(''), [mark, setMark] = useState<number | null>(null), doc = useRef<any>(null);
+function PageSheet({ name, page, y, find, title, onClose }: { name: string; page: number; y?: number; /** words to mark, when the exact place is not known */ find?: string; title: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), [n, setN] = useState(page), [of, setOf] = useState(0), [zoom, setZoom] = useState(1), [err, setErr] = useState(''), [lost, setLost] = useState(false), [mark, setMark] = useState<number | null>(null), doc = useRef<any>(null);
   useEffect(() => () => { doc.current?.loadingTask?.destroy?.(); }, []);
   useEffect(() => {
     let on = true, task: any;
@@ -253,7 +294,8 @@ function PageSheet({ name, page, y, title, onClose }: { name: string; page: numb
         const p = await doc.current.getPage(n), w = (box.current?.clientWidth || 340) * zoom, base = p.getViewport({ scale: 1 }), dpr = Math.min(3, devicePixelRatio || 1), vp = p.getViewport({ scale: w / base.width * dpr }), c = cv.current; if (!on || !c) return;
         c.width = vp.width; c.height = vp.height; c.style.width = `${w}px`; c.style.height = `${vp.height / dpr}px`;
         task = p.render({ canvasContext: c.getContext('2d')!, canvas: c, viewport: vp }); await task.promise; if (!on) return;
-        const m = n === page ? vp.convertToViewportPoint(0, y)[1] / dpr : null; setMark(m); c.dataset.drawn = String(n);
+        let at = y; if (at == null && find && n === page) { const t = await p.getTextContent(), w = fold(find); at = toLines(n, t.items.filter((i: any) => i.str).map((i: any) => ({ str: i.str, x: i.transform[4], y: i.transform[5], h: i.height || 10, w: i.width }))).find(l => fold(lineText(l)).includes(w))?.y; if (!on) return; setLost(at == null); }
+        const m = n === page && at != null ? vp.convertToViewportPoint(0, at)[1] / dpr : null; setMark(m); c.dataset.drawn = String(n);
         if (m != null && box.current) box.current.scrollTop = Math.max(0, m - box.current.clientHeight / 2);
       } catch (e: any) { if (on && e?.name !== 'RenderingCancelledException') setErr('אי אפשר להציג את העמוד. אפשר לפתוח את המסמך באתר.'); }
     })();
@@ -262,6 +304,7 @@ function PageSheet({ name, page, y, title, onClose }: { name: string; page: numb
   return (
     <Sheet open onClose={onClose} title={title}>
       {err ? <div class="banner">{err}</div> : <>
+        {lost && <div class="banner">המשפט לא סומן בעמוד הזה. ייתכן שהרשימה עודכנה.</div>}
         <div class="row between"><button class="btn ghost small" disabled={n <= 1} onClick={() => setN(n - 1)}>העמוד הקודם</button><button class="btn ghost small" onClick={() => setZoom(z => z === 1 ? 2 : 1)}>{zoom === 1 ? 'הגדלה' : 'הקטנה'}</button><button class="btn ghost small" disabled={!!of && n >= of} onClick={() => setN(n + 1)}>העמוד הבא</button></div>
         <div class="kosher-page" ref={box} dir="ltr"><canvas ref={cv} />{mark != null && <div class="kosher-mark" style={{ top: `${mark - 13 * zoom}px`, height: `${18 * zoom}px`, width: `${100 * zoom}%` }} />}</div></>}
     </Sheet>
@@ -322,9 +365,10 @@ function describe({ i, match }: Hit, lists: Lists): string {
     `מקור: ${s.org}, ${s.country}${l?.info.edition ? `, ${l.info.edition}` : ''}${i.page ? `, עמוד ${i.page}` : ''}`, i.url ?? s.page, match === 'name' && 'נמצא לפי שם, יש לוודא שזה אותו מוצר'].filter(Boolean).join('\n');
 }
 /** Copies a full question; the user pastes it and sends it. The app itself sends nothing. */
-async function askClaude(p: ProductId | null, what: string, hits: Hit[], lists: Lists) {
+async function askClaude(p: ProductId | null, what: string, hits: Hit[], lists: Lists, kinds: Kind[] = []) {
   const pr = prefsOf(), t = [`אני רוצה לברר אם המוצר הזה כשר: ${p ? [p.brand, p.name, p.pack, `ברקוד ${p.code}`].filter(Boolean).join(', ') : what}`, p?.ingredients && `רכיבים לפי Open Food Facts: ${p.ingredients}`,
     hits.length ? `זה מה שמצאתי ברשימות:\n\n${hits.map(h => describe(h, lists)).join('\n\n')}` : 'לא מצאתי אותו ברשימות שבדקתי.',
+    kinds.length && `כללים שמצאתי לסוג המוצר (לא על המוצר עצמו):\n${kinds.flatMap(k => k.rules.map(x => `${x.s === 'klbd' || x.s === 'stark' ? RULE_EXTRA[x.s].org : sourceOf(x.s).org}: ${x.t}`)).join('\n')}`,
     pr.chalavYisrael && 'חשוב לי חלב ישראל.', pr.pesach && `אני קונה לפסח${pr.noKitniyot ? ', בלי קטניות' : ''}.`, 'חפש ברשימות רשמיות של גופי כשרות, ציין מקור ותאריך לכל קביעה, הבדל בין גרסאות וברקודים, ואמור במפורש מה לא הצלחת לאמת.'].filter(Boolean).join('\n\n');
   let copied = false; try { await navigator.clipboard.writeText(t); copied = true; } catch { /* offered as sharing instead */ }
   if (!copied) { shareText('שאלה על כשרות מוצר', t); return; }

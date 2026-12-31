@@ -38,6 +38,7 @@ const files = {
   'https://igb.ch/wp-content/uploads/2026/05/Koscherliste.IGB_.20260106.pdf': ['application/pdf', swiss], 'https://igb.ch/wp-content/uploads/2026/12/Koscherupdate_17.12.2026.pdf': ['application/pdf', update],
   'https://www.chabad.lv/media/pdf/1063/OxGI10635681.pdf': ['application/pdf', riga],
   [`https://world.openfoodfacts.org/api/v2/product/${CODE}.json`]: ['application/json', JSON.stringify({ status: 1, product: { product_name: 'Dark 100g', brands: 'Samplo', allergens_tags: ['en:milk'], labels_tags: ['en:kosher'], ingredients_text: 'cocoa, milk' } })],
+  'https://world.openfoodfacts.org/api/v2/product/96385081.json': ['application/json', JSON.stringify({ status: 1, product: { product_name: 'Samplo 12 Double Cask', brands: 'Samplo', categories_tags: ['en:alcoholic-beverages', 'en:whiskies'] } })],
   'https://world.openfoodfacts.org/api/v2/product/036000291452.json': ['application/json', JSON.stringify({ status: 1, product: { product_name: 'Leche 200g', brands: 'Samplo' } })],
 };
 const asked = []; const LM = 'Tue, 06 Jan 2026 10:00:00 GMT';
@@ -96,6 +97,14 @@ await step('by name in all lists; an expired one is marked; a document shows its
   await page.select('.kosher-country', 'איטליה'); await sleep(300); must((await page.$$eval('[data-hit]', a => a.map(e => e.dataset.hit.split(':')[0]))).every(x => x === 'it'), 'filter'); await page.select('.kosher-country', '');
 });
 await step('a barcode that is in no list: identified, similar names are kept apart', async () => { await type('036000291452'); await wait(/הברקוד לא מופיע/); await page.waitForSelector('[data-similar] [data-hit]', { timeout: 8000 }); must(/שם דומה, לא אותו ברקוד/.test(await text()), 'title'); await page.screenshot({ path: OUT + '/similar.png' }); await type('4006381333932'); await wait(/אינו ברקוד תקין/); });
+await step('a product that no list names: the rule for its kind, clearly marked as a rule', async () => {
+  await type('96385081'); await page.waitForSelector('[data-rule="whisky"]', { timeout: 8000 }); const t = await page.$eval('[data-rule]', e => e.innerText);
+  must(/לפי כלל, לא לפי המוצר עצמו/.test(t) && /לא נמצא בשמו ברשימות/.test(t), 'notice'); must(/במוצר מופיע "Double Cask"/i.test(t), 'stop word: ' + t.slice(0, 300)); must(/הגופים לא אומרים אותו דבר/.test(t) && /עמוד 83/.test(t) && /ולפסח צריך הכשר/.test(t), 'rules'); await page.screenshot({ path: OUT + '/rule.png' });
+});
+await step('an unknown barcode: the kind is chosen by hand; a word brings its rule; a flavour does not', async () => {
+  await type('4000417025005'); await page.waitForSelector('[data-kind]', { timeout: 8000 }); must(!(await page.$('[data-rule]')), 'guessed'); await page.select('[data-kind]', 'beer'); await sleep(300); must(await page.$('[data-rule="beer"]'), 'beer'); await page.screenshot({ path: OUT + '/rule-pick.png' });
+  await type('וודקה'); must(await page.$('[data-rule="vodka"]'), 'vodka'); await type('zz honey sauce'); must(!(await page.$('[data-rule]')), 'flavour');
+});
 await step('preferences mark what does not suit', async () => {
   await type(''); await page.evaluate(() => [...document.querySelectorAll('label, .toggle, button')].find(e => e.textContent.includes('חלב ישראל בלבד') && (e.querySelector('input') || e.getAttribute('role') === 'switch'))?.querySelector('input')?.click()); await sleep(400); await type('samplo leche'); must(/לא מתאים להעדפה שלך: לא חלב ישראל/.test(await text()), (await text()).slice(0, 700));
 });
