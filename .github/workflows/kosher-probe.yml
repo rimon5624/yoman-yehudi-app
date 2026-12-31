@@ -1,0 +1,20 @@
+name: Kosher lists probe
+on:
+  push:
+    branches: [check]
+    paths: ['scripts/kosher/probe.mjs']
+permissions: { contents: write }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/kosher/probe.mjs
+      - name: Keep the files in a draft (not public) release for a short review
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tar czf probe.tgz probe
+          gh release create kosher-probe-${{ github.run_id }} probe.tgz --draft --title "probe" --notes ""
