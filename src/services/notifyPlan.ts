@@ -42,7 +42,7 @@ function inQuiet(d: Date, start: string, end: string): boolean {
   return a < b ? m >= a && m < b : m >= a || m < b;
 }
 
-export interface PlanInput { events: CalEvent[]; tasks: Task[]; specials: SpecialDate[]; settings: Settings; place: Place; categories?: any[]; omerCounted?: (dayKey: string) => boolean }
+export interface PlanInput { events: CalEvent[]; tasks: Task[]; specials: SpecialDate[]; settings: Settings; place: Place; categories?: any[]; omerCounted?: (dayKey: string) => boolean; kosher?: import('./kosherMine').Saved[] }
 
 /** The plan reaches two months ahead, so reminders go on when the app is not opened for weeks. Android allows an app
  *  about 500 alarms; the rest is left for snoozed reminders. */
@@ -245,6 +245,11 @@ export function planNotifications(inp: PlanInput, now: Date, horizonDays = HORIZ
       for (const o of shulTimesFor(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12), s.shulTimes, inp.place, s.zmanim))
         push({ key: `shul:${o.id}:${dayKey(day)}`, at: new Date(o.time.getTime() - n.shul.mins * 60000), title: `${o.name} בעוד ${n.shul.mins} דק׳`, body: `${o.name}${s.shulName ? ' ב' + s.shulName : ''} ב-${fmtPlace(o.time)}`, channel: 'zmanim', route: '/zmanim' });
     }
+  }
+  // saved products whose approval is about to end
+  for (const p of inp.kosher ?? []) if (p.exp && p.alert && /^\d{4}-\d\d-\d\d$/.test(p.exp)) {
+    const day = p.exp.split('-').reverse().map(Number).join('.');
+    for (const b of [p.alert, 0]) push({ key: `kosher:${p.id}:${p.exp}:${b}`, at: at(dayKey(addDays(at(p.exp, '12:00'), -b)), '10:00'), title: b ? `אישור הכשרות של ${p.name} מסתיים בעוד ${b} ימים` : `אישור הכשרות של ${p.name} מסתיים היום`, body: `התוקף שרשום ברשימה: ${day}. לבדוק אם חודש.`, channel: 'tasks', route: '/kashrut' });
   }
   // trips: Tefillat HaDerech on leaving, candle lighting at the destination
   for (const tr of s.trips ?? []) {

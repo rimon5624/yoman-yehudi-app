@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import * as K from '../src/engine/kosherLists';
 import { SOURCES, safeUrl, sourceOf } from '../src/engine/kosherSources';
-import { KOSHER_LINKS, AGENCIES } from '../src/engine/kosherLinks';
+import { KOSHER_LINKS } from '../src/engine/kosherLinks';
+import { AGENCIES } from '../src/engine/kosherAgencies';
 import { swissUpdates, okIl, digestIl, nativeBytes } from '../src/services/kosherData';
 import { expandUpcE } from '../src/services/barcode';
 import { pack } from '../scripts/kosher/pack.mjs';
@@ -82,5 +83,5 @@ describe('sources', () => {
   it('files from the native bridge: base64 (also with line breaks), or JSON that was already parsed', () => { const t = (d: unknown) => new TextDecoder().decode(nativeBytes(d)); expect(t(btoa('hello world').replace(/(.{4})/g, '$1\n'))).toBe('hello world'); expect(JSON.parse(t({ a: 'א' }))).toEqual({ a: 'א' }); expect(nativeBytes(undefined)).toHaveLength(0); });
   it('an address can be corrected only within the same site', () => { const was = 'https://www.a.example/x.pdf'; expect(safeUrl('https://a.example/y.pdf', was)).toBe('https://a.example/y.pdf'); for (const u of ['https://evil.example/y.pdf', 'http://a.example/y.pdf', 'https://u:p@a.example/', undefined, 'x']) expect(safeUrl(u, was)).toBe(was); });
   it('only open data is shipped; every other list is downloaded by the phone', () => { expect(SOURCES.filter(s => s.via === 'repo').map(s => s.id)).toEqual(['il']); expect(fs.readdirSync('public').filter(f => f.startsWith('kosher'))).toEqual(['kosher-il.json', 'kosher-meta.json']); expect(new Set(SOURCES.map(s => s.id)).size).toBe(SOURCES.length); });
-  it('links are complete', () => { for (const l of [...KOSHER_LINKS, ...AGENCIES]) expect(() => new URL(l.url)).not.toThrow(); expect(new Set(KOSHER_LINKS.map(l => l.url)).size).toBe(KOSHER_LINKS.length); });
+  it('links are complete', () => { for (const l of [...KOSHER_LINKS, ...AGENCIES.filter(a => a.url)]) expect(() => new URL(l.url!)).not.toThrow(); expect(new Set(KOSHER_LINKS.map(l => l.url)).size).toBe(KOSHER_LINKS.length); });
 });

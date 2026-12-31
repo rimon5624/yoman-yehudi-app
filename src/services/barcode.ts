@@ -22,11 +22,12 @@ export async function readCode(img: ImageData | Blob): Promise<string | null> {
   return checkDigitOk(code) ? code : null;
 }
 export interface Camera { stop: () => void; torch: ((on: boolean) => Promise<void>) | null }
-/** Shows the back camera in `video` and calls `onCode` once the same code was read twice in a row. */
-export async function openCamera(video: HTMLVideoElement, onCode: (code: string) => void): Promise<Camera> {
+/** Shows the back camera in `video` and calls `onCode` once the same code was read twice in a row. `keep`: goes on to the next
+ *  product; the same code counts again only after it was out of sight for two seconds. */
+export async function openCamera(video: HTMLVideoElement, onCode: (code: string) => void, keep = false): Promise<Camera> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-  let live = true, last = ''; const track = stream.getVideoTracks()[0], stop = () => { live = false; stream.getTracks().forEach(t => t.stop()); video.srcObject = null; };
+  let live = true, last = '', told = '', seen = 0; const track = stream.getVideoTracks()[0], stop = () => { live = false; stream.getTracks().forEach(t => t.stop()); video.srcObject = null; };
   try {
     video.srcObject = stream; await video.play(); await reader();
   } catch (e) { stop(); throw e; }
@@ -38,7 +39,8 @@ export async function openCamera(video: HTMLVideoElement, onCode: (code: string)
       const w = video.videoWidth, h = video.videoHeight, sw = Math.round(w * 0.9), sh = Math.round(h * 0.6), k = Math.min(1, 1000 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
       g.drawImage(video, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
       const code = await readCode(g.getImageData(0, 0, c.width, c.height)).catch(() => null);
-      if (!live) return; if (code && code === last) { stop(); onCode(code); return; } last = code ?? '';
+      if (!live) return; if (keep && code && code === told) { if (Date.now() - seen < 2000) { seen = Date.now(); last = ''; setTimeout(loop, 120); return; } told = ''; }
+      if (code && code === last) { if (!keep) { stop(); onCode(code); return; } told = code; seen = Date.now(); onCode(code); } last = code ?? '';
     }
     setTimeout(loop, 120);
   };

@@ -218,10 +218,11 @@ export function makeDoc(src: string, lines: Line[]): Doc {
   const text = lines.map(lineText); return { src, lines, text, hay: text.map(t => makeHay(t)) };
 }
 /** `y` gap up to which neighbouring lines belong to the same entry. */
-export function searchDoc(doc: Doc, words: string[], cap = 25): Item[] {
+/** `mid`: words may also stand in the middle of a word, and only such entries are returned. */
+export function searchDoc(doc: Doc, words: string[], cap = 25, mid = false): Item[] {
   const out: Item[] = []; const used = new Set<number>();
-  const hit = (h: string) => words.every(w => h.includes(' ' + w));
-  for (const span of [0, 1, 2]) for (let i = 0; i < doc.hay.length && out.length < cap; i++) {
+  const at = (h: string) => words.every(w => h.includes(' ' + w)), hit = mid ? (h: string) => words.every(w => h.includes(w)) && !at(h) : at;
+  for (const span of mid ? [0] : [0, 1, 2]) for (let i = 0; i < doc.hay.length && out.length < cap; i++) {
     const j = Math.min(doc.hay.length - 1, i + span); if (doc.lines[i].page !== doc.lines[j].page) continue;
     let taken = false; for (let k = i; k <= j; k++) if (used.has(k)) taken = true; if (taken) continue;
     if (!hit(doc.hay.slice(i, j + 1).join(''))) continue;
@@ -245,11 +246,11 @@ export function findCodeInDoc(doc: Doc, code: string): Item[] {
 
 export const queryWords = (q: string) => fold(q).split(' ').filter(Boolean);
 /** Every word must begin a word of the record. The closest names first, valid certificates before expired ones. */
-export function searchItems(items: Item[], words: string[], today: string, cap = 300): { list: Item[]; total: number } {
+export function searchItems(items: Item[], words: string[], today: string, cap = 300, mid = false): { list: Item[]; total: number } {
   if (!words.length) return { list: [], total: 0 };
-  const joined = words.join(' '), ws = words.map(w => ' ' + w); const hits: { i: Item; s: number }[] = [];
+  const joined = words.join(' '), at = words.map(w => ' ' + w), ws = mid ? words : at; const hits: { i: Item; s: number }[] = [];
   for (const i of items) {
-    if (!ws.every(w => i.hay.includes(w))) continue;
+    if (!ws.every(w => i.hay.includes(w)) || mid && at.every(w => i.hay.includes(w))) continue;
     const n = fold(i.name), a = fold(i.alt ?? ''), b = fold(i.brand ?? '');
     let s = n === joined || a === joined ? 0 : (' ' + n).includes(' ' + joined) || (' ' + a).includes(' ' + joined) ? 1 : `${b} ${n}`.includes(joined) ? 1 : 2;
     if (ws.some(w => !i.hay.includes(w + ' '))) s += 3;          // "oreo" before "oreochromis"
@@ -272,6 +273,37 @@ export function byCode(items: Item[], code: string): Item[] {
   const n = normCode(code); if (n.length < 6) return [];
   return items.flatMap(i => i.codes.some(c => normCode(c) === n) ? [i] : i.note?.includes(n) && (i.note.match(/\d{8,14}/g) ?? []).some(c => normCode(c) === n) ? [{ ...i, id: i.id + ':note', inNote: true }] : []);
 }
+/** Digits typed or read only in part ("7610 0087", the last six…): 4 to 14 digits and nothing else. */
+export const partialCode = (q: string) => { const d = q.replace(/[\s-]/g, ''); return /^\d{4,14}$/.test(d) ? d : ''; };
+export type CodePart = 'start' | 'end' | 'middle';
+const partOf = (c: string, d: string): CodePart | null => c.startsWith(d) || normCode(c).startsWith(d) ? 'start' : c.endsWith(d) ? 'end' : c.includes(d) ? 'middle' : null;
+/** Records with a barcode that contains these digits; the beginning and the end first. Never a proof of the product by itself. */
+export function byPartialCode(items: Item[], doc: Doc | undefined, d: string, cap = 60): { i: Item; part: CodePart; code: string }[] {
+  const out: { i: Item; part: CodePart; code: string }[] = []; if (d.length < 4) return out; const full = normCode(d);
+  for (const i of items) for (const c of i.codes) { const part = normCode(c) === full ? null : partOf(c, d); if (part) { out.push({ i, part, code: c }); break; } }
+  doc?.text.forEach((t, n) => { for (const c of t.match(/\d{8,14}/g) ?? []) { const part = normCode(c) === full ? null : partOf(c, d); if (part) { out.push({ i: item(doc.src, `c${n}`, { name: t, page: doc.lines[n].page, y: doc.lines[n].y, lines: doc.text.slice(Math.max(0, n - 2), n + 3), codes: [c] }), part, code: c }); break; } } });
+  return out.sort((a, b) => 'sem'.indexOf(a.part[0]) - 'sem'.indexOf(b.part[0])).slice(0, cap);
+}
+/** Edits (a letter more, less, other, or two swapped) between two words, or `max` + 1 when there are more. */
+export function distance(a: string, b: string, max = 2): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1; let p2: number[] = [], p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; let low = i;
+    for (let j = 1; j <= b.length; j++) { const x = a[i - 1] === b[j - 1] ? 0 : 1; let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + x); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1); c[j] = v; if (v < low) low = v; }
+    if (low > max) return max + 1; p2 = p; p = c; }
+  return p[b.length];
+}
+/** All words of the lists with the number of records they are in. */
+export function vocabulary(hays: Iterable<string>): Map<string, number> { const m = new Map<string, number>(); for (const h of hays) for (const w of new Set(h.split(' '))) if (w.length > 2 && !/\d/.test(w)) m.set(w, (m.get(w) ?? 0) + 1); return m; }
+/** "nutela" → "nutella". Only words that no list has are changed; null when nothing near was found. */
+export function suggest(words: string[], voc: Map<string, number>, cap = 4): string[] {
+  const alt = words.map(w => {
+    if (w.length < 4 || /\d/.test(w) || voc.has(w)) return [w]; const max = w.length >= 8 ? 2 : 1, near: { v: string; s: number }[] = []; let begins = false;
+    for (const [v, n] of voc) { if (v.startsWith(w)) { begins = true; break; } const d = distance(w, v, max); if (d <= max) near.push({ v, s: d * 10 + (v[0] === w[0] ? 0 : 4) - Math.min(3, Math.log10(n + 1)) }); }
+    return begins ? [w] : near.sort((a, b) => a.s - b.s).slice(0, cap).map(x => x.v);
+  });
+  if (alt.some(a => !a.length)) return [];
+  const out = new Set<string>(); for (let k = 0; k < cap; k++) out.add(alt.map(a => a[Math.min(k, a.length - 1)]).join(' ')); out.delete(words.join(' ')); return [...out];
+}
 /** Products of the same list with a similar name (other flavours or sizes, that may differ in status). */
 export function variants(items: Item[], it: Item, cap = 8): Item[] {
   if (it.lines) return [];
@@ -290,15 +322,17 @@ export interface SourceInfo { country: string; org: string; kind: SourceKind; da
 export interface Alert { level: 'bad' | 'warn' | 'info'; text: string }
 
 /** What to check before relying on a record. `match`: how the record was found. */
-export function alerts(i: Item, s: SourceInfo, today: string, prefs: Prefs, match: 'code' | 'name'): Alert[] {
+export function alerts(i: Item, s: SourceInfo, today: string, prefs: Prefs, match: 'code' | 'name' | 'part'): Alert[] {
   const a: Alert[] = []; const add = (level: Alert['level'], text: string) => a.push({ level, text });
   if (i.exp === '0000-00-00' || (i.src === 'il' && !i.exp)) add('bad', 'לא צוין תוקף ברשימה. לא להסתמך בלי בדיקה מול גוף הכשרות.');
   else if (expired(i, today)) add('bad', `התוקף הרשום עבר (${fmt(i.exp!)}). לא להסתמך בלי בדיקה מול גוף הכשרות.`);
   else if (i.exp && +i.exp.slice(0, 4) > +today.slice(0, 4) + 10) add('bad', `התוקף הרשום במקור (${fmt(i.exp)}) נראה כטעות הקלדה. לא להסתמך עליו.`);
   else if (i.exp === today) add('warn', 'התוקף הרשום מסתיים היום.');
+  if (i.cert && /\d{1,2}\/\d{1,2}\/\d{4}|^\d{4,}$|^\d+ *\|/.test(i.cert)) add('bad', `חשוד: במקום שם גוף הכשרות כתוב במקור "${i.cert.slice(0, 40)}". כנראה טעות ברשימה, ולכן לא ברור מי אישר.`);
   if (i.inNote) add('bad', 'הברקוד מוזכר רק בהערה ליד המוצר הזה, אולי דווקא כחריג. לקרוא את ההערה במלואה.');
   if (i.neg) add('bad', 'ברשימה כתובה ליד המוצר הסתייגות או אזהרה. לקרוא את הנוסח המקורי.');
   if (i.lines) add('warn', 'זו שורה מתוך מסמך, ולא רשומה מסודרת. לפתוח את העמוד ולוודא שהיא מדברת על המוצר שביד.');
+  if (match === 'part') add('warn', 'התאמה חלקית: רק חלק מהברקוד הוקלד. להשוות את כל הספרות לברקוד שעל האריזה.');
   if (match === 'name') add('warn', i.codes.length ? 'נמצא לפי שם. להשוות את הברקוד שברשימה לברקוד שעל האריזה.' : 'נמצא לפי שם, וברשימה אין ברקוד. לוודא שזה בדיוק אותו מוצר.');
   if (i.symbol) add('warn', i.src === 'il' ? 'האישור דורש שסמל הכשרות יופיע על האריזה.' : i.src === 'it' ? 'ברשימה מסומן שיש סמל כשרות על האריזה. לוודא שהוא מופיע.' : 'לפי הרשימה, כשר רק עם סמל הכשרות על האריזה.');
   if (i.batch) add('warn', `באישור רשומים פרטי ייצור מסוימים, וייתכן שהוא תקף רק להם: ${i.batch}`);

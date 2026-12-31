@@ -7,14 +7,16 @@ import { Icon } from '../ui/icons';
 import { useKept } from '../ui/kept';
 import { shareText } from '../services/share';
 import { dayKey } from '../engine/hebrew';
-import { alerts, byCode, checkDigitOk, disagreements, expired, findCodeInDoc, fmtDay, fold, isBarcode, lineText, queryWords, searchDoc, searchItems, summary, toLines, variants, type Alert, type Item } from '../engine/kosherLists';
+import { alerts, byCode, checkDigitOk, disagreements, expired, findCodeInDoc, fmtDay, fold, byPartialCode, isBarcode, lineText, partialCode, queryWords, searchDoc, searchItems, suggest, summary, vocabulary, toLines, variants, type Alert, type Item } from '../engine/kosherLists';
 import { KIND_LABEL, SOURCES, sourceOf, type SrcId } from '../engine/kosherSources';
-import { AGENCIES, KOSHER_LINKS, LETTERS, LINK_KIND } from '../engine/kosherLinks';
+import { KOSHER_LINKS, LINK_KIND } from '../engine/kosherLinks';
+import { agencyOf, isMine, type Agency } from '../engine/kosherAgencies';
+import { analyse } from '../engine/ingredients';
+import { loadMine, logCheck, refreshAll, saved } from '../services/kosherMine';
+import { AgencySheet, Badge, BatchSheet, codeHits, draftOf, HistorySheet, IngredientsSheet, mineOf, MineSheet, SavedEditor, SavedRow, SavedSheet, verdictLine, type Draft, type Hit, type Lists } from './KashrutMore';
 import { findKinds, KINDS, kindOf, RULE_EDITION, RULE_EXTRA, splitVerdict, stopWord, type Kind, type Rule } from '../engine/kosherRules';
 import { DownloadError, dueLists, fetchList, identify, loadAll, pdfBytes, pdfjs, removeList, type Loaded, type ProductId } from '../services/kosherData';
 
-type Lists = Partial<Record<SrcId, Loaded>>;
-type Hit = { i: Item; match: 'code' | 'name' };
 const today = () => dayKey(new Date());
 const fmtMB = (n: number) => n < 1 ? 'פחות מ-1MB' : `כ-${Math.round(n)}MB`;
 const fmtTime = (t: number) => new Date(t).toLocaleDateString('he-IL');
@@ -34,7 +36,8 @@ export function KashrutScreen() {
   const [kind, setKind] = useKept<string>('kashrut:kind', '');
   const [valid, setValid] = useKept('kashrut:valid', false);
   const [open, setOpen] = useState<Hit | null>(null);
-  const [sheet, setSheet] = useState<'' | 'lists' | 'links' | 'guide' | 'scan'>('');
+  const [sheet, setSheet] = useState<'' | 'lists' | 'links' | 'guide' | 'scan' | 'saved' | 'log' | 'batch' | 'food'>('');
+  const [onlyMine, setOnlyMine] = useKept('kashrut:mine', false), [midOpen, setMidOpen] = useState(false), [who, setWho] = useState<Agency | null>(null), [edit, setEdit] = useState<Draft | null>(null), [food, setFood] = useState('');
   const [busy, setBusy] = useState<Partial<Record<SrcId, string>>>({});
   const [errs, setErrs] = useState<Partial<Record<SrcId, string>>>({});
   const [product, setProduct] = useKept<{ code: string; p: ProductId | null | 'offline' | 'loading' } | null>('kashrut:product', null);
@@ -55,7 +58,7 @@ export function KashrutScreen() {
     if (!quiet && alive.current) showToast(done === ids.length ? (done === 1 ? 'הרשימה מעודכנת' : 'כל הרשימות מעודכנות') : `${done} מתוך ${ids.length} רשימות מעודכנות`, done === ids.length ? 'ok' : 'error');
   };
   useEffect(() => {
-    alive.current = true;
+    alive.current = true; loadMine();
     loadAll().then(async l => {
       if (!alive.current) return; setLists(l);
       // lists already on the phone are checked once a week, on opening this screen; only a file that changed is downloaded
@@ -66,7 +69,9 @@ export function KashrutScreen() {
 
   const code = isBarcode(q) ? q.replace(/\D/g, '') : '', words = useMemo(() => queryWords(q), [q]);
   const loaded = SOURCES.filter(s => lists?.[s.id]), use = loaded.filter(s => (!country || s.country === country) && (!kind || s.kind === kind));
-  useEffect(() => { setShown(40); }, [q, country, kind, valid]);
+  const digits = partialCode(q), mine = mineOf(), mineKey = mine.join();
+  useEffect(() => { setShown(40); setMidOpen(false); }, [q, country, kind, valid, onlyMine]);
+  useEffect(() => { if (lists) refreshAll(lists); }, [lists]);
   // what is this barcode?
   useEffect(() => {
     if (!code || !checkDigitOk(code) || !settings.value.kashrut.identify || product?.code === code && product.p !== 'offline' && product.p !== 'loading') return;
@@ -80,16 +85,37 @@ export function KashrutScreen() {
     const t = today(), hits: Hit[] = []; let total = 0;
     for (const s of use) {
       const l = lists[s.id]!;
-      if (code) { const a = [...byCode(l.items, code), ...(l.doc ? findCodeInDoc(l.doc, code) : [])]; hits.push(...a.map(i => ({ i, match: 'code' as const }))); total += a.length; continue; }
+      if (code) { const a = codeHits(lists, code, [s]); hits.push(...a); total += a.length; continue; }
       const r = l.doc ? searchDoc(l.doc, words) : null, x = searchItems(l.items, words, t);
       hits.push(...x.list.map(i => ({ i, match: 'name' as const })), ...(r ?? []).map(i => ({ i, match: 'name' as const }))); total += x.total + (r?.length ?? 0);
     }
-    const list = valid ? hits.filter(h => !expired(h.i, t)) : hits;
+    const list = hits.filter(h => (!valid || !expired(h.i, t)) && (!onlyMine || !mine.length || isMine(h.i, mine)));
     if (!code) { // the best matches of every list first, so that one long list does not hide the others
-      const rank = new Map<Item, number>(), n: Record<string, number> = {}; for (const h of list) { const k = n[h.i.src] = (n[h.i.src] ?? 0) + 1; rank.set(h.i, k + (expired(h.i, t) ? 1000 : 0)); } list.sort((a, b) => rank.get(a.i)! - rank.get(b.i)!);
+      const rank = new Map<Item, number>(), n: Record<string, number> = {}; for (const h of list) { const k = n[h.i.src] = (n[h.i.src] ?? 0) + 1; rank.set(h.i, k + (expired(h.i, t) ? 1e6 : isMine(h.i, mine) ? -1e5 : 0)); } list.sort((a, b) => rank.get(a.i)! - rank.get(b.i)!);
     }
     return { list, total, hidden: hits.length - list.length };
-  }, [lists, q, country, kind, valid]);
+  }, [lists, q, country, kind, valid, onlyMine, mineKey]);
+  /** The words stand in the middle of a word ("utella"). Kept apart, because short words are part of many others. */
+  const mid = useMemo(() => {
+    if (!lists || code || !words.length || words.some(w => w.length < 3) || /^\d+$/.test(words.join(''))) return null; const t = today(), out: Hit[] = []; let total = 0;
+    for (const s of use) { const l = lists[s.id]!, x = searchItems(l.items, words, t, 60, true), d = l.doc ? searchDoc(l.doc, words, 15, true) : []; total += x.total + d.length; out.push(...[...x.list, ...d].filter(i => (!valid || !expired(i, t)) && (!onlyMine || !mine.length || isMine(i, mine))).map((i, n) => ({ i, match: 'name' as const, n })).slice(0, 60)); }
+    return out.length ? { list: out.sort((a, b) => +expired(a.i, t) - +expired(b.i, t) || +isMine(b.i, mine) - +isMine(a.i, mine) || (a as any).n - (b as any).n), total } : null;
+  }, [lists, q, country, kind, valid, onlyMine, mineKey]);
+  /** Only part of the barcode was typed, or a number that is in no list as it is. */
+  const part = useMemo(() => {
+    if (!lists || !digits || code && res?.list.length) return null;
+    const list = use.flatMap(s => byPartialCode(lists[s.id]!.items, lists[s.id]!.doc, digits)).sort((a, b) => 'sem'.indexOf(a.part[0]) - 'sem'.indexOf(b.part[0])).slice(0, 80).map(x => ({ i: x.i, match: 'part' as const, part: { start: 'תחילת הברקוד', end: 'סוף הברקוד', middle: 'אמצע הברקוד' }[x.part] }));
+    return { list, lists: use.filter(s => lists[s.id]!.items.some(i => i.codes.length)).map(s => s.country) };
+  }, [res]);
+  const voc = useMemo(() => { let v: Map<string, number> | null = null; return () => v ??= vocabulary((function* () { for (const l of Object.values(lists ?? {})) { for (const i of l!.items) yield i.hay; for (const h of l!.doc?.hay ?? []) yield h; } })()); }, [lists]);
+  const maybe = useMemo(() => !lists || !res || res.list.length || res.hidden || mid || digits ? [] : suggest(words, voc()), [res, mid]);
+  const known = !res ? [] : saved.value.filter(p => code ? p.code === code : digits ? p.code?.includes(digits) : words.every(w => fold(p.name).includes(w)));
+  // history: a full barcode, once it is clear what the lists say about it
+  useEffect(() => {
+    if (!code || !checkDigitOk(code) || !res || !lists || product?.code === code && product.p === 'loading') return; const all = codeHits(lists, code), x = verdictLine(all, mine), first = all.find(h => !h.i.lines)?.i;
+    const t = setTimeout(() => logCheck({ code, name: info ? [info.brand, info.name].filter(Boolean).join(', ') : first?.name ?? code, sum: x.text, found: all.length }), 1200); return () => clearTimeout(t);
+  }, [code, product, !!lists]);
+  const openHit = (h: Hit) => { setOpen(h); if (h.match === 'name' && !h.i.lines) logCheck({ name: h.i.name.slice(0, 120), sum: verdictLine([h], mine).text, found: 1 }); };
   /** The scanned product is in no list: records with a similar name, clearly marked as such. */
   const similar = useMemo(() => {
     if (!info || !lists || !res || !code) return null;
@@ -108,6 +134,7 @@ export function KashrutScreen() {
   const rules = !res ? [] : chosen ? [chosen] : code ? info ? findKinds(info.name, info) : [] : findKinds(q);
   const exact = !!code && !!res?.list.length;
   const clash = code && res ? disagreements(res.list.map(h => h.i)) : [];
+  const check = (v: string) => { setSheet(''); setOpen(null); setCountry(''); setKind(''); setOnlyMine(false); setQ(v); };
   const ruleBlock = <div class="grid" style={{ margin: '12px 0' }}>
     {rules.map(k => <RuleCard key={k.id} k={k} text={productText} lists={lists!} named={exact} folded={!!res?.list.length} />)}
     {(!!code || !res?.list.length) && <Card title={rules.length ? 'זה סוג אחר?' : 'מה סוג המוצר?'}>
@@ -118,7 +145,7 @@ export function KashrutScreen() {
     <div class="screen">
       <TopBar title="בדיקת כשרות למוצר" sub="מה כתוב ברשימות הרשמיות" backTo={true} />
       <form class="row places-search" onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}>
-        <input class="input grow" dir="auto" value={q} placeholder="שם באנגלית או בעברית, או ברקוד" aria-label="שם מוצר או ברקוד" enterKeyHint="search" autocomplete="off" onInput={e => setQ((e.target as HTMLInputElement).value)} />
+        <input class="input grow" dir="auto" value={q} placeholder="שם או ברקוד, גם חלקי" aria-label="שם מוצר או ברקוד" enterKeyHint="search" autocomplete="off" onInput={e => setQ((e.target as HTMLInputElement).value)} />
         {q && <button type="button" class="iconbtn" aria-label="ניקוי" onClick={() => setQ('')}><Icon name="close" size={18} /></button>}
         <button type="button" class="btn" data-scan onClick={() => setSheet('scan')}>סריקה</button>
       </form>
@@ -134,27 +161,42 @@ export function KashrutScreen() {
       {res && <div class="chips places-chips">
         {countries.length > 1 && <select class="input kosher-country" aria-label="מדינה" value={country} onChange={e => setCountry((e.target as HTMLSelectElement).value)}><option value="">כל המדינות</option>{countries.map(c => <option value={c}>{c}</option>)}</select>}
         {kinds.length > 1 && kinds.map(k => <button class={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>{KIND_LABEL[k]}</button>)}
-        <button class={`chip ${valid ? 'on' : ''}`} aria-pressed={valid} onClick={() => setValid(v => !v)}>בלי תעודות שפגו</button></div>}
+        <button class={`chip ${valid ? 'on' : ''}`} aria-pressed={valid} onClick={() => setValid(v => !v)}>בלי תעודות שפגו</button>
+        {mine.length > 0 && <button class={`chip ${onlyMine ? 'on' : ''}`} aria-pressed={onlyMine} data-only-mine onClick={() => setOnlyMine(v => !v)}>רק הכשרויות שלי</button>}</div>}
 
-      {code && !checkDigitOk(code) && <div class="banner">המספר אינו ברקוד תקין. ייתכן שספרה הוקלדה לא נכון.</div>}
-      {code && product?.code === code && <ProductCard p={product.p} code={code} />}
+      {code && !checkDigitOk(code) && <div class="banner">המספר אינו ברקוד שלם ותקין. ייתכן שחסרה בו ספרה או שספרה הוקלדה לא נכון.</div>}
+      {known.length > 0 && <div class="grid" data-known style={{ marginBottom: 10 }}>{known.slice(0, 5).map(p => <SavedRow key={p.id} p={p} onEdit={() => setEdit(p)} />)}</div>}
+      {code && product?.code === code && <ProductCard p={product.p} code={code} onFood={t => { setFood(t); setSheet('food'); }} />}
       {clash.length > 0 && <div class="banner danger" data-clash><div>⚠️ <b>המקורות אינם מסכימים:</b> {clash.join(', ')}. לקרוא את שניהם ולבדוק את האריזה.</div></div>}
 
       {res && <>
-        <div class="section-title" data-count>{res.list.length ? code ? 'הברקוד מופיע ברשימות' : `${res.total} רשומות` : code ? 'הברקוד לא מופיע ברשימות שבטלפון' : 'לא נמצא ברשימות שבטלפון'}</div>
-        {!res.list.length && <Card><Empty>לא נמצא אין פירושו לא כשר. {res.hidden ? `${res.hidden} תעודות שפגו מוסתרות. ` : ''}כדאי לחפש סמל כשרות על האריזה, לנסות מילה אחת מהשם, לבדוק את הכלל לסוג המוצר, או לפנות לאתרים הרשמיים.</Empty>
+        <div class="section-title" data-count>{res.list.length ? code ? 'הברקוד מופיע ברשימות' : `${res.total} רשומות` : code && !(part?.list.length && !checkDigitOk(code)) ? 'הברקוד לא מופיע ברשימות שבטלפון' : digits ? 'חיפוש לפי חלק מברקוד' : mid ? 'נמצא רק באמצע מילה' : 'לא נמצא ברשימות שבטלפון'}</div>
+        {maybe.length > 0 && <div class="banner info" data-maybe><div class="grow"><b>אולי התכוונת ל:</b><div class="row wrap" style={{ marginTop: 6 }}>{maybe.map(m => <button class="btn secondary small" dir="auto" onClick={() => setQ(m)}>{m}</button>)}</div></div></div>}
+        {!res.list.length && !(mid && !code) && !part?.list.length && <Card><Empty>לא נמצא אין פירושו לא כשר. {res.hidden ? `${res.hidden} תוצאות מוסתרות בגלל הסינון. ` : ''}{digits && part?.lists.length ? `ברקודים כתובים רק ברשימות של ${part.lists.join(', ')}. ` : ''}כדאי לחפש סמל כשרות על האריזה, לנסות מילה אחת מהשם, לבדוק את הכלל לסוג המוצר, או לפנות לאתרים הרשמיים.</Empty>
           <div class="row wrap" style={{ justifyContent: 'center' }}><button class="btn secondary small" onClick={() => setSheet('links')}>אתרים רשמיים לפי מדינה</button></div></Card>}
-        {!exact && ruleBlock}
-        <div class="grid">{res.list.slice(0, shown).map(h => <Row key={h.i.id} h={h} lists={lists!} product={info} onOpen={() => setOpen(h)} />)}</div>
+        {part && part.list.length > 0 && <><p class="faint small" style={{ marginTop: 0 }} data-part-note>ברקודים שבהם מופיע {digits}. להשוות את כל הספרות לאריזה. ברקודים כתובים רק ברשימות של {part.lists.join(', ')}.</p>
+          <div class="grid" data-part>{part.list.slice(0, shown).map(h => <Row key={h.i.id + h.part} h={h} lists={lists!} onOpen={() => openHit(h)} onWho={setWho} />)}</div></>}
+        {!exact && !mid && (!digits || code && checkDigitOk(code)) && ruleBlock}
+        <div class="grid">{res.list.slice(0, shown).map(h => <Row key={h.i.id} h={h} lists={lists!} product={info} onOpen={() => openHit(h)} onWho={setWho} />)}</div>
         {res.list.length > shown && <button class="btn secondary block" onClick={() => setShown(n => n + 60)}>עוד תוצאות</button>}
+        {mid && (res.list.length && !midOpen ? <button class="btn ghost block" data-mid-open onClick={() => setMidOpen(true)}>עוד {mid.total} שבהם זה באמצע מילה</button> : <>{res.list.length > 0 && <div class="section-title">באמצע מילה</div>}<div class="grid" data-mid>{mid.list.slice(0, shown).map(h => <Row key={h.i.id} h={h} lists={lists!} onOpen={() => openHit(h)} onWho={setWho} />)}</div>{mid.list.length > shown && res.list.length <= shown && <button class="btn secondary block" onClick={() => setShown(n => n + 60)}>עוד תוצאות</button>}</>)}
         {similar && <><div class="section-title">שם דומה, לא אותו ברקוד</div>
           <p class="faint small" style={{ marginTop: 0 }}>חיפוש לפי "{similar.words}". מוצר דומה יכול להיות בעל מעמד אחר.</p>
-          <div class="grid" data-similar>{similar.list.map(h => <Row key={h.i.id} h={h} lists={lists!} onOpen={() => setOpen(h)} />)}</div></>}
+          <div class="grid" data-similar>{similar.list.map(h => <Row key={h.i.id} h={h} lists={lists!} onOpen={() => openHit(h)} onWho={setWho} />)}</div></>}
         {exact && rules.length > 0 && ruleBlock}
-        {(code || res.list.length > 0) && <div class="row wrap" style={{ marginTop: 10 }}><button class="btn ghost small" onClick={() => setSheet('links')}>חיפוש באתרים נוספים</button><button class="btn ghost small" data-claude onClick={() => askClaude(info, code || q, res.list.slice(0, 6), lists!, rules)}>שאלה מוכנה ל-Claude</button></div>}
+        {(code || res.list.length > 0) && <div class="row wrap" style={{ marginTop: 10 }}>{code && !known.length && <button class="btn secondary small" data-save onClick={() => setEdit(draftOf(res.list[0] ?? null, info, code))}>שמירה במוצרים שלי</button>}<button class="btn ghost small" onClick={() => setSheet('links')}>חיפוש באתרים נוספים</button><button class="btn ghost small" data-claude onClick={() => askClaude(info, code || q, res.list.slice(0, 6), lists!, rules)}>שאלה מוכנה ל-Claude</button></div>}
       </>}
 
-      {!res && lists && <>
+      {!res && lists && <div class="grid" style={{ marginTop: 10 }}>
+        <Card title="כלים">
+          <div class="list">
+            <button class="item" data-open-batch onClick={() => setSheet('batch')}><div class="grow"><div class="t">סריקה רצופה</div><div class="s">כמה מוצרים ברצף, עם רשימה מסכמת</div></div><Icon name="next" size={18} /></button>
+            <button class="item" data-open-food onClick={() => { setFood(''); setSheet('food'); }}><div class="grow"><div class="t">בדיקת רכיבים</div><div class="s">צילום רשימת הרכיבים וסימון מה שצריך בירור</div></div><Icon name="next" size={18} /></button>
+            <button class="item" data-open-saved onClick={() => setSheet('saved')}><div class="grow"><div class="t">המוצרים שלי{saved.value.length ? ` (${saved.value.length})` : ''}</div><div class="s">מה החלטת, מה ענו לך ומתי האישור נגמר</div></div><Icon name="next" size={18} /></button>
+            <button class="item" data-open-guide onClick={() => setSheet('guide')}><div class="grow"><div class="t">הכשרויות שלי ומדריך{mine.length ? ` (${mine.length})` : ''}</div><div class="s">על מי סומכים, סמלים ומה פירוש האותיות</div></div><Icon name="next" size={18} /></button>
+            <button class="item" data-open-log onClick={() => setSheet('log')}><div class="grow"><div class="t">היסטוריית בדיקות</div><div class="s">מה נבדק ומתי</div></div><Icon name="next" size={18} /></button>
+          </div>
+        </Card>
         <Card title="מה מתאים לי">
           <Toggle label="חלב ישראל בלבד" hint="מוצר חלבי שלא כתוב בו חלב ישראל יסומן" checked={prefsOf().chalavYisrael} onChange={v => setPref({ chalavYisrael: v })} />
           <Toggle label="קונה לפסח" hint="יסומן כל מוצר שלא כתוב במפורש שהוא כשר לפסח" checked={prefsOf().pesach} onChange={v => setPref({ pesach: v })} />
@@ -165,11 +207,10 @@ export function KashrutScreen() {
           <div class="list">
             <button class="item" data-open-lists onClick={() => setSheet('lists')}><div class="grow"><div class="t">הרשימות שבטלפון ({loaded.length} מתוך {SOURCES.length})</div><div class="s">הורדה, תאריך ומחיקה</div></div><Icon name="next" size={18} /></button>
             <button class="item" data-open-links onClick={() => setSheet('links')}><div class="grow"><div class="t">אתרים רשמיים לפי מדינה</div><div class="s">{KOSHER_LINKS.length} רשימות וחיפושים שנפתחים באתר</div></div><Icon name="next" size={18} /></button>
-            <button class="item" data-open-guide onClick={() => setSheet('guide')}><div class="grow"><div class="t">מדריך סימני כשרות</div><div class="s">גופים מוכרים ומה פירוש האותיות</div></div><Icon name="next" size={18} /></button>
           </div>
           <p class="faint small">האפליקציה מציגה מה כתוב במקורות ואינה פוסקת. הסמל שעל האריזה והתעודה קובעים, ובספק שואלים רב.</p>
         </Card>
-      </>}
+      </div>}
 
       <ScanSheet open={sheet === 'scan'} onClose={() => setSheet('')} onCode={c => { setSheet(''); setCountry(''); setKind(''); setQ(c); }} />
       <Sheet open={sheet === 'lists'} onClose={() => setSheet('')} title="הרשימות שבטלפון">
@@ -183,23 +224,32 @@ export function KashrutScreen() {
         <p class="faint small">נתוני ישראל: "רשימת מוצרי מזון וחומרי גלם מיובאים", הרבנות הראשית לישראל, אתר data.gov.il{lists?.il?.info.edition ? `, עודכן ${lists.il.info.edition}` : ''}. שאר הרשימות שייכות לגופים שפרסמו אותן, ונשמרות רק בטלפון לשימוש אישי.</p>
       </Sheet>
       <LinksSheet open={sheet === 'links'} onClose={() => setSheet('')} q={q} />
-      <GuideSheet open={sheet === 'guide'} onClose={() => setSheet('')} />
-      {open && lists && <ItemSheet h={open} lists={lists} product={info} onClose={() => setOpen(null)} onOpen={setOpen} />}
+      <MineSheet open={sheet === 'guide'} lists={lists} onClose={() => setSheet('')} onOpen={setWho} />
+      <SavedSheet open={sheet === 'saved'} onClose={() => setSheet('')} onEdit={setEdit} onCheck={check} />
+      <HistorySheet open={sheet === 'log'} onClose={() => setSheet('')} onCheck={check} />
+      <BatchSheet open={sheet === 'batch'} lists={lists} onClose={() => setSheet('')} onCheck={check} />
+      <IngredientsSheet open={sheet === 'food'} initial={food} onClose={() => setSheet('')} />
+      {open && lists && <ItemSheet h={open} lists={lists} product={info} onClose={() => setOpen(null)} onOpen={openHit} onWho={setWho} onSave={() => setEdit(draftOf(open, code && open.match === 'code' ? info : null, open.match === 'code' ? code : ''))} />}
+      {who && <AgencySheet key={who.id} a={who} lists={lists} onClose={() => setWho(null)} />}
+      {edit && <SavedEditor key={edit.id ?? 'new'} d={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 const setPref = (p: Partial<ReturnType<typeof prefsOf>>) => saveSettings({ kashrut: { ...settings.value.kashrut, ...p } });
 
-function Row({ h, lists, product, onOpen }: { h: Hit; lists: Lists; product?: ProductId | null; onOpen: () => void }) {
-  const { i } = h, s = sourceOf(i.src), a = itemAlerts(h, lists, product), bad = a.find(x => x.level === 'bad');
+function Row({ h, lists, product, onOpen, onWho }: { h: Hit; lists: Lists; product?: ProductId | null; onOpen: () => void; onWho: (a: Agency) => void }) {
+  const { i } = h, s = sourceOf(i.src), a = itemAlerts(h, lists, product), bad = a.find(x => x.level === 'bad'), mine = isMine(i, mineOf());
   return (
-    <button class={`card poi kosher-row ${bad ? 'suspect' : ''}`} data-hit={i.id} onClick={onOpen}>
+    <div class={`card poi kosher-row ${bad ? 'suspect' : mine ? 'mine' : ''}`}>
+    <button class="kosher-main" data-hit={i.id} data-is-mine={mine || undefined} onClick={onOpen}>
       <div dir="auto"><b>{i.brand && !fold(i.name).includes(fold(i.brand)) ? `${i.brand}, ` : ''}{i.name}</b></div>
       {i.alt && <div class="muted small" dir="auto">{i.alt}</div>}
       <div class="small">{summary(i)}{i.exp && i.exp > '1' ? ` · ${expired(i, today()) ? 'פג' : 'בתוקף עד'} ${fmtDay(i.exp)}` : ''}</div>
-      <div class="row wrap poi-src"><span class="tag">{s.country}</span>{i.cert && <span class="tag" dir="auto">{i.cert}</span>}{h.match === 'code' && <span class="tag ok">ברקוד זהה</span>}</div>
+      {h.match === 'part' && <div class="small" dir="ltr" style={{ textAlign: 'end' }}>{i.codes.join(', ')}</div>}
       {bad && <div class="poi-suspect">⚠️ {bad.text}</div>}
     </button>
+      <div class="row wrap poi-src"><Badge i={i} onOpen={onWho} /><span class="tag">{s.country}</span>{mine && <span class="tag ok">★ הכשרויות שלי</span>}{h.match === 'code' && <span class="tag ok">ברקוד זהה</span>}{h.match === 'part' && <span class="tag">{h.part}</span>}</div>
+    </div>
   );
 }
 
@@ -230,7 +280,7 @@ function RuleCard({ k, text, lists, named, folded }: { k: Kind; text: string; li
   );
 }
 
-function ProductCard({ p, code }: { p: ProductId | null | 'offline' | 'loading'; code: string }) {
+function ProductCard({ p, code, onFood }: { p: ProductId | null | 'offline' | 'loading'; code: string; onFood: (t: string) => void }) {
   if (p === 'loading') return <Card><div class="muted small">מזהה את המוצר…</div></Card>;
   if (p === 'offline') return <Card><div class="muted small">אין כרגע חיבור לזיהוי המוצר. החיפוש ברשימות שבטלפון עובד.</div></Card>;
   if (!p) return <Card><div class="muted small">המוצר לא מוכר ב-Open Food Facts (ברקוד {code}).</div></Card>;
@@ -241,11 +291,12 @@ function ProductCard({ p, code }: { p: ProductId | null | 'offline' | 'loading';
         {p.milk && <div class="small">מסומן שיש במוצר חלב</div>}
         {p.kosherTag && <div class="small">מתנדב סימן "כשר". זה רמז בלבד, לא אישור.</div>}
         {p.ingredients && <details class="small"><summary>רכיבים</summary><div dir="auto">{p.ingredients}</div></details>}
+        {p.ingredients && (() => { const n = analyse(p.ingredients).filter(f => f.level === 'no' || f.level === 'ask').length; return <button class="linklike small" data-food onClick={() => onFood(p.ingredients!)}>{n ? `${n === 1 ? 'רכיב אחד צריך' : `${n} רכיבים צריכים`} בירור` : 'בדיקת הרכיבים'}</button>; })()}
         <a class="small kosher-off" href={`https://world.openfoodfacts.org/product/${p.code}`} target="_blank" rel="noopener">מקור: Open Food Facts, מתנדבים (ODbL)</a></div></div></Card>
   );
 }
 
-function ItemSheet({ h, lists, product, onClose, onOpen }: { h: Hit; lists: Lists; product?: ProductId | null; onClose: () => void; onOpen: (h: Hit) => void }) {
+function ItemSheet({ h, lists, product, onClose, onOpen, onWho, onSave }: { h: Hit; lists: Lists; product?: ProductId | null; onClose: () => void; onOpen: (h: Hit) => void; onWho: (a: Agency) => void; onSave: () => void }) {
   const { i } = h, s = sourceOf(i.src), l = lists[s.id]!, a = itemAlerts(h, lists, product), [page, setPage] = useState(false);
   const similar = useMemo(() => variants(l.items, i), [i]);
   const imported = useMemo(() => { // the same product as approved for import to Israel
@@ -258,6 +309,7 @@ function ItemSheet({ h, lists, product, onClose, onOpen }: { h: Hit; lists: List
   return (
     <Sheet open onClose={onClose} title={i.lines ? 'מתוך המסמך' : i.name}>
       {!i.lines && <div class="big" data-summary style={{ fontWeight: 700 }}>{summary(i)}</div>}
+      {agencyOf(i) && <div class="row wrap" style={{ margin: '6px 0 10px' }}><Badge i={i} onOpen={onWho} />{isMine(i, mineOf()) && <span class="tag ok">★ הכשרויות שלי</span>}</div>}
       {i.lines && <div class="kosher-lines" dir="auto" data-lines>{i.lines.map(t => <div class={i.name.includes(t) ? 'hit' : ''}>{t}</div>)}</div>}
       {s.legend && i.lines && <p class="faint small">מקרא: {s.legend}</p>}
       {a.map(x => <div class={`banner ${x.level === 'bad' ? 'danger' : x.level === 'info' ? 'info' : ''}`} data-alert={x.level}>{x.text}</div>)}
@@ -271,11 +323,12 @@ function ItemSheet({ h, lists, product, onClose, onOpen }: { h: Hit; lists: List
         {hasPage && <button class="btn secondary small" data-page onClick={() => setPage(true)}>העמוד המקורי</button>}
         {i.url && <a class="btn secondary small" href={i.url} target="_blank" rel="noopener">התעודה</a>}
         <a class="btn ghost small" href={s.page} target="_blank" rel="noopener">לאתר</a>
+        {!i.lines && <button class="btn secondary small" data-save-item onClick={onSave}>שמירה במוצרים שלי</button>}
         <button class="btn ghost small" onClick={() => shareText(i.name, describe(h, lists))}><Icon name="share" size={16} /> שיתוף</button>
         <button class="btn ghost small" onClick={() => askClaude(product ?? null, i.name, [h], lists)}>שאלה מוכנה ל-Claude</button>
       </div>
-      {similar.length > 0 && <><div class="section-title">דומים באותה רשימה</div><div class="grid" data-variants>{similar.map(v => <Row key={v.id} h={{ i: v, match: 'name' }} lists={lists} onOpen={() => onOpen({ i: v, match: 'name' })} />)}</div></>}
-      {imported.length > 0 && <><div class="section-title">אם נקנה בישראל: שם דומה באישורי היבוא</div><div class="grid" data-imported>{imported.map(v => <Row key={v.id} h={{ i: v, match: 'name' }} lists={lists} onOpen={() => onOpen({ i: v, match: 'name' })} />)}</div></>}
+      {similar.length > 0 && <><div class="section-title">דומים באותה רשימה</div><div class="grid" data-variants>{similar.map(v => <Row key={v.id} h={{ i: v, match: 'name' }} lists={lists} onOpen={() => onOpen({ i: v, match: 'name' })} onWho={onWho} />)}</div></>}
+      {imported.length > 0 && <><div class="section-title">אם נקנה בישראל: שם דומה באישורי היבוא</div><div class="grid" data-imported>{imported.map(v => <Row key={v.id} h={{ i: v, match: 'name' }} lists={lists} onOpen={() => onOpen({ i: v, match: 'name' })} onWho={onWho} />)}</div></>}
       {page && <PageSheet name={pdf} page={i.page!} y={i.y ?? 0} title={`${s.country}, עמוד ${i.page}`} onClose={() => setPage(false)} />}
     </Sheet>
   );
@@ -348,21 +401,10 @@ function LinksSheet({ open, onClose, q }: { open: boolean; onClose: () => void; 
     </Sheet>
   );
 }
-function GuideSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <Sheet open={open} onClose={onClose} title="מדריך סימני כשרות">
-      <p class="faint small" style={{ marginTop: 0 }}>רשימה חלקית של גופים שמוצריהם נפוצים. הופעה כאן אינה המלצה, והיעדר ממנה אינו פסילה. הציור המדויק של כל סמל מופיע באתר הגוף.</p>
-      <div class="list">{AGENCIES.map(a => <a class="item" href={a.url} target="_blank" rel="noopener"><div class="grow"><div class="t">{a.mark}</div><div class="s">{a.name} · {a.place}</div></div><Icon name="next" size={18} /></a>)}</div>
-      <div class="section-title">אותיות ליד הסמל</div>
-      {LETTERS.map(([k, v]) => <div class="zman kosher-field"><span>{k}</span><span>{v}</span></div>)}
-    </Sheet>
-  );
-}
-
 function describe({ i, match }: Hit, lists: Lists): string {
   const s = sourceOf(i.src), l = lists[s.id];
   return [i.lines ? i.lines.join('\n') : [i.brand, i.name, i.alt].filter(Boolean).join(', '), summary(i), i.cert && `גוף כשרות: ${i.cert}`, i.exp && i.exp > '1' && `תוקף: ${fmtDay(i.exp)}`, i.importer && `יבואן: ${i.importer}`, i.maker && `יצרן: ${i.maker}`, i.note && `כתוב ברשימה: ${i.note}`, i.codes.length && `ברקוד: ${i.codes.join(', ')}`,
-    `מקור: ${s.org}, ${s.country}${l?.info.edition ? `, ${l.info.edition}` : ''}${i.page ? `, עמוד ${i.page}` : ''}`, i.url ?? s.page, match === 'name' && 'נמצא לפי שם, יש לוודא שזה אותו מוצר'].filter(Boolean).join('\n');
+    `מקור: ${s.org}, ${s.country}${l?.info.edition ? `, ${l.info.edition}` : ''}${i.page ? `, עמוד ${i.page}` : ''}`, i.url ?? s.page, match !== 'code' && (match === 'part' ? 'נמצא לפי חלק מהברקוד, יש להשוות את כולו' : 'נמצא לפי שם, יש לוודא שזה אותו מוצר')].filter(Boolean).join('\n');
 }
 /** Copies a full question; the user pastes it and sends it. The app itself sends nothing. */
 async function askClaude(p: ProductId | null, what: string, hits: Hit[], lists: Lists, kinds: Kind[] = []) {

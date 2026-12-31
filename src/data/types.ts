@@ -249,7 +249,7 @@ export interface Settings {
   placeSearches: import('../services/placeMarks').RecentSearch[];
   places: { osm: boolean; overture: boolean; live: boolean; google: boolean; fsq: boolean; googleKey: string; fsqKey: string; mapStyle: 'streets' | 'osm' | 'satellite' | 'hybrid' | 'topo'; mapLang: 'he' | 'en' | 'local' };
   /** Kosher product check: what suits the user, and whether to ask Open Food Facts what a barcode is */
-  kashrut: { chalavYisrael: boolean; pesach: boolean; noKitniyot: boolean; identify: boolean };
+  kashrut: { chalavYisrael: boolean; pesach: boolean; noKitniyot: boolean; identify: boolean; /** certifiers the user relies on (ids, or "src:<list>") */ mine: string[]; /** keep a history of checks */ history: boolean };
   zmanim: ZmanimSettings;
   nusach: 'ashkenaz' | 'sephard' | 'edot';
   showParsha: boolean;

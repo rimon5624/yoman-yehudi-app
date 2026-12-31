@@ -20,5 +20,12 @@ export function mergeData(local: Record<string, any[]>, incoming: Record<string,
     }
     data[s] = [...map.values()];
   }
+  // products saved in the kosher check (kept under one key)
+  const key = 'kosherMine', theirs = (incoming.kv ?? []).find(x => x?.key === key)?.value;
+  if (Array.isArray(theirs) && theirs.length) {
+    const mine = new Map<string, any>(((local.kv ?? []).find(x => x?.key === key)?.value ?? []).map((x: any) => [x.id, x]));
+    for (const x of theirs) { const c = x?.id && mine.get(x.id); if (!x?.id) continue; if (!c) { mine.set(x.id, x); stats.added++; } else if ((x.updatedAt ?? 0) > (c.updatedAt ?? 0)) { mine.set(x.id, x); stats.updated++; } else stats.kept++; }
+    data.kv = [...(local.kv ?? []).filter(x => x?.key !== key), { key, value: [...mine.values()] }];
+  }
   return { data, stats };
 }

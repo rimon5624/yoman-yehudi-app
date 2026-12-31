@@ -14,6 +14,7 @@ export const LIBRARIES: { name: string; license: string; use: string; url: strin
   { name: 'הרבנות הראשית לישראל, רשימת מוצרי מזון וחומרי גלם מיובאים', license: 'Other (Open), data.gov.il', use: 'בדיקת כשרות למוצר', url: 'https://data.gov.il/he/datasets/rabanot/mazon' },
   { name: 'Open Food Facts', license: 'ODbL', use: 'זיהוי מוצר לפי ברקוד', url: 'https://world.openfoodfacts.org' },
   { name: 'PDF.js', license: 'Apache-2.0', use: 'קריאת רשימות כשרות והצגת העמוד המקורי', url: 'https://mozilla.github.io/pdf.js/' },
+  { name: 'Tesseract.js ו-Tesseract OCR', license: 'Apache-2.0', use: 'קריאת רשימת רכיבים מתמונה, בטלפון', url: 'https://github.com/naptha/tesseract.js' },
   { name: 'zxing-wasm (ZXing-C++)', license: 'MIT / Apache-2.0', use: 'קריאת ברקוד', url: 'https://github.com/Sec-ant/zxing-wasm' },
   { name: 'Preact, @preact/signals', license: 'MIT', use: 'ממשק המשתמש', url: 'https://preactjs.com' },
   { name: 'idb', license: 'ISC', use: 'מסד נתונים מקומי (IndexedDB)', url: 'https://github.com/jakearchibald/idb' },

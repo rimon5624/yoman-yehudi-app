@@ -66,24 +66,6 @@ export const KOSHER_LINKS: KosherLink[] = [
   L('התנועה הקונסרבטיבית', 'כנסת הרבנים', 'info', 'https://www.exploringjudaism.org/every-day/kashrut/kosher-food/are-food-additives-kosher/', 'כללים ופסיקה. לא נמצאה רשימת מוצרים'),
 ];
 
-export interface Agency { mark: string; name: string; place: string; url: string }
-/** What people see printed on packages, in words. The drawn symbols belong to the certifiers and are shown on their own sites. */
-export const AGENCIES: Agency[] = [
-  { mark: 'U בתוך עיגול (OU)', name: 'Orthodox Union', place: 'ארצות הברית', url: 'https://oukosher.org/product-search/' },
-  { mark: 'K בתוך עיגול (OK)', name: 'OK Kosher', place: 'ארצות הברית', url: 'https://www.ok.org/product-search/' },
-  { mark: 'K בתוך כוכב (Star-K)', name: 'Star-K, ועד הכשרות של בולטימור', place: 'ארצות הברית', url: 'https://www.star-k.org/listings/product' },
-  { mark: 'K בתוך כ (Kof-K)', name: 'Kof-K', place: 'ארצות הברית', url: 'https://kof-k.org/' },
-  { mark: 'cRc בתוך משולש', name: 'Chicago Rabbinical Council', place: 'ארצות הברית', url: 'https://consumer.crckosher.org/' },
-  { mark: 'K בתוך משולש', name: 'Triangle K', place: 'ארצות הברית', url: 'https://trianglek.org/kosher/kosher-products/' },
-  { mark: 'COR', name: 'Kashruth Council of Canada', place: 'קנדה', url: 'https://cor.ca/consumers/kosher-product-search/' },
-  { mark: 'MK', name: 'ועד העיר מונטריאול. גם בית הדין של מנצ׳סטר משתמש באותיות MK', place: 'קנדה, בריטניה', url: 'https://mk.ca/companies-and-products/' },
-  { mark: 'KLBD', name: 'בית הדין של לונדון', place: 'בריטניה', url: 'https://isitkosher.uk/' },
-  { mark: 'KA', name: 'Kashrut Authority', place: 'אוסטרליה', url: 'https://www.ka.org.au/product-directory' },
-  { mark: 'BDP', name: 'בית הדין של פריז', place: 'צרפת', url: 'https://www.consistoire.org/' },
-  { mark: 'BDK', name: 'BDK', place: 'ברזיל', url: 'http://www.bdk.com.br/' },
-  { mark: 'KMD', name: 'מגן דוד', place: 'מקסיקו', url: 'https://www.kosher.com.mx/' },
-  { mark: 'NIK', name: 'הרבנות ההולנדית', place: 'הולנד', url: 'https://kasjroet.nik.nl/nl' },
-];
 export const LETTERS: [string, string][] = [
   ['D', 'חלבי. אם לא כתוב Cholov Yisroel או חלב ישראל, הרשימה השוויצרית מפרשת שזה חלב סתם'],
   ['DE', 'המרכיבים פרווה, אבל יוצר בציוד חלבי'],

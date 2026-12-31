@@ -4,6 +4,7 @@
 //    "Alarms & reminders" permission (SCHEDULE_EXACT_ALARM); without it Android may delay alerts by several minutes.
 //  • Web/PWA: browsers cannot schedule notifications while the page is closed. While the app is open we use timers +
 //    the Notification API (via the service worker when available).
+import { loadMine, saved } from './kosherMine';
 import { isNative } from './platform';
 import { planNotifications, notificationId, oldNotificationId, SNOOZE_BASE, type Planned, type Channel } from './notifyPlan';
 import { events, tasks, specials, settings, saveSettings, currentPlace, showToast, categories, learningLog } from '../data/store';
@@ -105,12 +106,13 @@ export async function scheduledList(): Promise<{ at: Date; title: string; body: 
 
 function currentPlan() {
   const s = settings.value;
-  return planNotifications({ events: events.value, tasks: tasks.value, specials: specials.value, settings: s, place: currentPlace.value, categories: categories.value, omerCounted: k => learningLog.value.some(l => l.program === 'omer' && l.date === k && l.done) }, new Date());
+  return planNotifications({ events: events.value, tasks: tasks.value, specials: specials.value, settings: s, place: currentPlace.value, categories: categories.value, omerCounted: k => learningLog.value.some(l => l.program === 'omer' && l.date === k && l.done), kosher: saved.value }, new Date());
 }
 
 async function rescheduleNow(force: boolean) {
+  await loadMine();
   const s = settings.value;
-  const plan = planNotifications({ events: events.value, tasks: tasks.value, specials: specials.value, settings: s, place: currentPlace.value, categories: categories.value, omerCounted: k => learningLog.value.some(l => l.program === 'omer' && l.date === k && l.done) }, new Date());
+  const plan = planNotifications({ events: events.value, tasks: tasks.value, specials: specials.value, settings: s, place: currentPlace.value, categories: categories.value, omerCounted: k => learningLog.value.some(l => l.program === 'omer' && l.date === k && l.done), kosher: saved.value }, new Date());
   const sig = plan.map(p => `${p.key}@${p.at.getTime()}@${p.channel}`).join('|') + JSON.stringify(s.notifications);
   if (!force && sig === lastPlanSig) return;
   lastPlanSig = sig;
