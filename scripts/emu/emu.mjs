@@ -381,7 +381,7 @@ async function kosher() {
   await js(() => document.querySelector('[data-get-all]').click());
   T(await until(() => /רשימות מעודכנות|הרשימות מעודכנות/.test(document.body.innerText), 420000), 'downloading finished'); log(`  downloads and reading took ${Math.round((Date.now() - t0) / 1000)}s`);
   await js(() => document.querySelector('[data-open-lists]')?.click()); await sleep(1500);
-  const lists = await js(() => [...document.querySelectorAll('[data-list]')].map(e => ({ id: e.dataset.list, ok: /✓/.test(e.innerText), s: e.innerText.split('\n').filter(x => /✓|שגיאה|המבנה|חיבור|נכשל|נקראו|לא הורדה/.test(x)).join(' | ') }))); shot('kosher-lists');
+  const lists = await js(() => [...document.querySelectorAll('[data-list]')].map(e => ({ id: e.dataset.list, ok: /✓/.test(e.innerText), s: e.innerText.split('\n').filter(x => /✓|שגיאה|המבנה|חיבור|נכשל|נקראו|לא הורדה|במקום/.test(x)).join(' | ') }))); shot('kosher-lists');
   for (const l of lists ?? []) log(`  ${l.ok ? '✓' : '-'} ${l.id}: ${l.s}`);
   T((lists ?? []).filter(l => l.ok).length >= 7 && lists.find(l => l.id === 'ch')?.ok, 'most lists were read on the phone, the Swiss one too');
   await goClean('/kashrut'); const type = async (v) => { await js((v) => { const e = document.querySelector('form.places-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); }, v); await sleep(2500); };

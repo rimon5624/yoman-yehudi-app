@@ -41,7 +41,7 @@ const files = {
   'https://world.openfoodfacts.org/api/v2/product/96385081.json': ['application/json', JSON.stringify({ status: 1, product: { product_name: 'Samplo 12 Double Cask', brands: 'Samplo', categories_tags: ['en:alcoholic-beverages', 'en:whiskies'] } })],
   'https://world.openfoodfacts.org/api/v2/product/036000291452.json': ['application/json', JSON.stringify({ status: 1, product: { product_name: 'Leche 200g', brands: 'Samplo' } })],
 };
-const asked = []; const LM = 'Tue, 06 Jan 2026 10:00:00 GMT';
+let blocked = 0; /* the first answer of one site is a web page, as happens in life */ const asked = []; const LM = 'Tue, 06 Jan 2026 10:00:00 GMT';
 const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${OUT}/cam.y4m`] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const page = await b.newPage(); const errors = [];
@@ -52,6 +52,7 @@ await page.setRequestInterception(true);
 page.on('request', r => {
   const u = r.url(); if (u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:')) return r.continue();
   const f = files[u.split('?')[0]] ?? files[u]; asked.push(`${r.method()} ${u.split('?')[0]}`); const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': '*', 'Last-Modified': LM };
+  if (r.method() === 'GET' && /productos-kosher\.csv/.test(u) && !blocked++) return r.respond({ status: 200, contentType: 'text/html', headers: H, body: '<!doctype html><title>One moment</title>' });
   if (!f) return r.respond({ status: 404, headers: H, body: '' }); r.respond({ status: 200, contentType: f[0], headers: H, body: r.method() === 'HEAD' ? '' : f[1] });
 });
 page.on('pageerror', e => errors.push(e.message));
@@ -77,7 +78,7 @@ await step('download: every list that answers is read, the others say why', asyn
   await click('[data-get-all]'); await wait(/רשימות מעודכנות/, 90000); await click('[data-open-lists]');
   const s = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-list]')].map(e => [e.dataset.list, e.innerText]))); await page.screenshot({ path: OUT + '/lists.png' });
   must(/57\d מוצרים/.test(s.ch) && /Januar 2026/.test(s.ch), 'ch: ' + s.ch); for (const [k, re] of [['it', /2 מוצרים/], ['co', /מוצר אחד/], ['be', /מוצר אחד/], ['lv', /October 2026/]]) must(re.test(s[k]), `${k}: ${s[k]}`);
-  for (const k of ['nz', 'cy', 'fi', 'cz', 'pl']) must(/שגיאה 404/.test(s[k]), `${k}: ${s[k]}`); await close();
+  must(blocked === 2, 'not asked again: ' + blocked); for (const k of ['nz', 'cy', 'fi', 'cz', 'pl']) must(/שגיאה 404/.test(s[k]), `${k}: ${s[k]}`); await close();
 });
 await step('scanning: the camera reads the barcode, both lists are shown and the contradiction is marked', async () => {
   await click('[data-scan]'); await wait(/הברקוד מופיע ברשימות/, 25000); await wait(/Open Food Facts/);

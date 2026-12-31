@@ -27,6 +27,12 @@ export function nativeBytes(d: unknown): Uint8Array {
   if (d && typeof d === 'object') return new TextEncoder().encode(JSON.stringify(d));
   const bin = atob(typeof d === 'string' ? d.replace(/\s/g, '') : ''), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes;
 }
+/** Some publishers' servers now and then answer with a web page (a check against robots) in place of the file: asked once more. */
+async function getFile(url: string, ok: (g: Got) => boolean, again: () => void): Promise<Got> {
+  let g = await get(url); if (ok(g)) return g; again(); await new Promise(r => setTimeout(r, 4000)); g = await get(url);
+  if (!ok(g)) throw new DownloadError('האתר החזיר דף אינטרנט במקום הרשימה. כנראה חסימה זמנית שלו. לנסות שוב מאוחר יותר.'); return g;
+}
+const isPdf = (g: Got) => String.fromCharCode(...g.bytes.slice(0, 5)) === '%PDF-', isHtml = (g: Got) => /^\s*(<!doctype html|<html|<head|<script)/i.test(new TextDecoder().decode(g.bytes.slice(0, 300)).replace(/^\uFEFF/, ''));
 /** On the phone the request goes out natively: the publishers' sites do not allow a web page to read them. */
 async function get(url: string, timeout = 90000): Promise<Got> {
   if (isNative()) {
@@ -95,7 +101,7 @@ async function download(s: Source, over: Record<string, string>, p: Progress, wa
   const ups = s.format === 'swiss' ? swissUpdates(page ?? '', url) : [];
   const sig = st ? [url, st, ...ups.map(u => u.url)].join('|') : undefined;
   if (was && sig && was.sig === sig) return null;
-  p('מוריד…'); const g = await get(url);
+  p('מוריד…'); const g = await getFile(url, x => s.format === 'table' ? true : s.format === 'json' || s.format === 'csv' ? !isHtml(x) : isPdf(x), () => p('מנסה שוב…'));
   const base = { id: s.id, at: Date.now(), checked: Date.now(), url, modified: g.modified, sig, pdfs: [] as string[] };
   const rows = (items: Item[], edition?: string): Stored => { if (!items.length) throw new DownloadError('הרשימה ריקה'); return { info: { ...base, edition, n: items.length }, items: items.map(strip) }; };
   if (s.format === 'json') { const j = JSON.parse(text(g)); return rows(parseItaly(j), [j.anno, j.costruita && fmtIso(j.costruita)].filter(Boolean).join(', ')); }
@@ -105,7 +111,6 @@ async function download(s: Source, over: Record<string, string>, p: Progress, wa
     const best = [...d.querySelectorAll('table')].map(t => [...t.querySelectorAll('tr')].map(r => [...r.querySelectorAll('td,th')].map(c => c.textContent ?? ''))).sort((a, b) => b.length - a.length)[0] ?? [];
     return rows(parseCyprus(best));
   }
-  if (String.fromCharCode(...g.bytes.slice(0, 5)) !== '%PDF-') throw new DownloadError('האתר לא החזיר את המסמך');
   const lines = await readPdf(g.bytes, (n, of) => { if (n % 5 === 0 || n === of) p(`קורא עמוד ${n} מתוך ${of}`); });
   const first = lines.filter(l => l.page <= 2).map(lineText).join('\n');
   if (s.expect && !s.expect.test(first)) throw new DownloadError('המסמך באתר אינו הרשימה המוכרת');
@@ -114,7 +119,7 @@ async function download(s: Source, over: Record<string, string>, p: Progress, wa
     const items = parseSwiss(lines); out = rows(items, edition); if (items.length < 500 || items.filter(i => i.codes.length).length < 200) throw new DownloadError('המבנה של הרשימה השתנה');
     let missed = 0;
     for (const u of ups) try {
-      p(`דף עדכון ${u.title}`); const b = await get(u.url), name = `ch-u${u.day}.pdf`;
+      p(`דף עדכון ${u.title}`); const b = await getFile(u.url, isPdf, () => p('מנסה שוב…')), name = `ch-u${u.day}.pdf`;
       out.items!.unshift(...parseSwissUpdate(await readPdf(b.bytes), `u${u.day}`, `עדכון ${u.title}`).map(strip)); await write(name, b.bytes as any, 'application/pdf'); out.info.pdfs.push(name);
     } catch { missed++; }
     out.info.n = out.items!.length; if (missed || !page) { out.info.error = 'חלק מדפי העדכון לא נקראו'; out.info.sig = undefined; }
